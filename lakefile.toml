@@ -1,0 +1,8 @@
+name = "calcite"
+defaultTargets = ["Proofs"]
+[leanOptions]
+autoImplicit = false
+[[lean_lib]]
+name = "Rules"
+[[lean_lib]]
+name = "Proofs"

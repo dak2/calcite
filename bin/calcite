@@ -1,0 +1,41 @@
+#!/usr/bin/env ruby
+require "optparse"
+require "fileutils"
+require_relative "../lib/calcite"
+
+mode = :generate
+options = OptionParser.new do |o|
+  o.banner = "Usage: calcite [--verify | --roundtrip] INPUT.rb NEW_DIRECTORY"
+  o.on("--verify", "Check the generated theorems with Lean") { mode = :verify }
+  o.on("--roundtrip", "Verify first, then compile with Lydite") { mode = :roundtrip }
+end
+
+begin
+  options.parse!
+  abort options.to_s unless ARGV.size == 2
+  input, dest = ARGV
+  compiler = Calcite.new(File.read(input))
+  rules = compiler.definitions
+  proofs = compiler.proofs
+  if mode != :generate && !proofs.include?("theorem ")
+    abort "verification needs at least one # ensures: annotation"
+  end
+
+  # Never overwrite a user-edited proof or leave stale Ruby in a failed build.
+  Dir.mkdir(dest)
+  Dir.chdir(dest) do
+    %w[lean-toolchain lakefile.toml].each do |file|
+      FileUtils.cp(File.expand_path("../#{file}", __dir__), ".")
+    end
+    File.write("Rules.lean", rules)
+    File.write("Proofs.lean", proofs)
+    command = ["lydite", "compile", "Rules", *compiler.exports, "-o", "out"]
+    File.write("compile.sh", "set -eu\nlake build Proofs\n#{command.join(' ')}\n")
+    if mode != :generate
+      abort "Lean verification failed" unless system("lake", "build", "Proofs", exception: false)
+      abort "Lydite compilation failed" if mode == :roundtrip && !system(*command)
+    end
+  end
+rescue Calcite::Error, OptionParser::ParseError, SystemCallError => e
+  abort "#{ARGV.first}: #{e.message}"
+end

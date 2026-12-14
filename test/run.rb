@@ -1,0 +1,73 @@
+require "tmpdir"
+require "open3"
+require_relative "../lib/calcite"
+
+Dir.chdir(File.expand_path("..", __dir__))
+def check(value, message)
+  raise message unless value
+end
+
+invalid = [
+  "def f(x); x; end",
+  "#: (Integer) -> Integer\ndef f(x); x / 2; end",
+  "#: (Integer) -> Integer\ndef f(x); x + true; end",
+  "#: (Integer) -> Integer\ndef f(x); x ? 1 : 0; end",
+  "#: (Integer) -> Integer\ndef f(x); puts x; x; end",
+  "#: (Integer) -> Integer\ndef f(x); f(x); end",
+  "#: (Integer) -> Integer\ndef f(x = 0); x; end",
+  "#: (Integer) -> Integer\ndef f(x); x if x > 0; end",
+  "#: (Integer) -> Integer\ndef f(x); x + (return 1); end",
+  "#: (Integer) -> Integer\n# ensures: x\ndef f(x); x; end",
+  "#: (Integer) -> Integer\n# ensures: result == 1\n# requires: false\ndef f(x); x; end",
+  "# ensures: false\n#: (Integer) -> Integer\ndef f(x); x; end",
+  "#: (Integer) -> Integer\ndef f(x); x; end\nBEGIN { raise }",
+  "#: (Integer) -> Integer\ndef f(x); x; end\nputs 'side effect'"
+]
+invalid.each do |source|
+  Calcite.new(source).proofs
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.match?(/\d+:/), e.message)
+end
+puts "#{invalid.size} invalid inputs rejected"
+
+Dir.mktmpdir do |dir|
+  cli = File.expand_path("bin/calcite")
+  bad = "#{dir}/bad.rb"
+  File.write(bad, "#: (Integer) -> Integer\n# ensures: result > x\ndef same(x); x; end")
+  log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
+  check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
+  puts "False contract stopped generation of Ruby"
+  %w[pricing logic].each do |fixture|
+    dest = "#{dir}/#{fixture}"
+    src = "examples/#{fixture}.rb"
+    check(system(cli, "--roundtrip", src, dest), fixture)
+    if fixture == "pricing"
+      %w[Rules.lean Proofs.lean out/rules.rb out/rules.rbs].each do |file|
+        check(File.read(file) == File.read("#{dest}/#{file}"), "stale #{file}")
+      end
+    end
+    # Only execute these trusted test fixtures, never arbitrary compiler inputs.
+    original = Module.new
+    original.module_eval(File.read(src), src)
+    obj = Object.new.extend(original)
+    Object.send(:remove_const, :Rules) if defined?(Rules)
+    load "#{dest}/out/rules.rb"
+    ints = [-(2**100), -5000, -1, 0, 1, 4999, 5000, 5001, 2**100]
+    bools = [true, false]
+    cases = if fixture == "pricing"
+              { discounted: ints.product(ints), shipping: ints.product(bools),
+                checkout: ints.product(ints, bools) }
+            else
+              { magnitude: ints.product, active: ints.product(bools) }
+            end
+    cases.each do |name, rows|
+      rows.each do |args|
+        expected = obj.public_send(name, *args)
+        actual = Rules.public_send(name, *args)
+        check(expected.eql?(actual), "#{name}(#{args.inspect}): #{expected} != #{actual}")
+      end
+      puts "#{name}: #{rows.size} matched"
+    end
+  end
+end

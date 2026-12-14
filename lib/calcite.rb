@@ -1,0 +1,206 @@
+require "prism"
+
+class Calcite
+  class Error < StandardError; end
+  TYPES = { "Integer" => "Int", "bool" => "Bool" }.freeze
+  Function = Data.define(:name, :env, :type, :body, :contracts)
+
+  def initialize(source)
+    @functions = {}
+    parsed = parse(source)
+    @comments = parsed.comments.to_h { |c| [c.location.start_line, c.location.slice.strip] }
+    parsed.value.statements.body.each { |node| compile_method(node) }
+    @comments.each do |line, text|
+      raise Error, "#{line}: misplaced annotation" if text.match?(/\A#\s*(?:requires|ensures|:)/)
+    end
+    raise Error, "no methods found" if @functions.empty?
+  end
+
+  def definitions
+    defs = @functions.values.map do |f|
+      "def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}"
+    end
+    "namespace Rules\n\n#{defs.join("\n\n")}\n\nend Rules\n"
+  end
+
+  def exports
+    @functions.keys.map { |name| "Rules.#{name}" }
+  end
+
+  def proofs
+    out = ["import Rules", "namespace Rules", "set_option linter.unusedSimpArgs false"]
+    @functions.each_value do |f|
+      assumptions = []
+      count = 0
+      f.contracts.each do |kind, src, line|
+        env = f.env.dup
+        env[:result] = f.type if kind == "ensures"
+        nodes = parse(src, scopes: [env.keys], line: line).value.statements.body
+        raise Error, "#{line}: expected one contract expression" unless nodes.size == 1
+        expr = expect(nodes.first, env, "Bool")
+        if kind == "requires"
+          raise Error, "#{line}: requires must precede ensures" unless count.zero?
+          assumptions << "(_h#{assumptions.size} : #{expr} = true)"
+        else
+          count += 1
+          call = (["Rules.«#{f.name}»"] + f.env.keys.map { |k| local(k) }).join(" ")
+          goal = "(let v_result := #{call}; #{expr} = true)"
+          names = @functions.keys.map { |k| "Rules.«#{k}»" }.join(", ")
+          out << "theorem spec_#{f.name}_#{count} #{binders(f)} #{assumptions.join(' ')} :\n    #{goal} := by\n  simp [#{names}] at * <;> grind"
+        end
+      end
+      raise Error, "#{f.name}: requires without ensures" if count.zero? && !assumptions.empty?
+    end
+    (out << "end Rules").join("\n\n") + "\n"
+  end
+
+  private
+
+  def parse(src, **opts)
+    parsed = Prism.parse(src, **opts)
+    error = parsed.errors.first
+    fail_at(error, error.message) if error
+    parsed
+  end
+
+  def fail_at(node, message)
+    loc = node.location
+    raise Error, "#{loc.start_line}:#{loc.start_column + 1}: #{message}"
+  end
+
+  def local(name)
+    raise Error, "unsupported identifier #{name}" unless name.match?(/\A[a-zA-Z_][a-zA-Z_0-9]*\z/)
+    "v_#{name}"
+  end
+  def binders(f) = f.env.map { |k, t| "(#{local(k)} : #{t})" }.join(" ")
+
+  def annotations(node)
+    line = node.location.start_line
+    contracts = []
+    while (comment = @comments.delete(line -= 1))
+      case comment
+      when /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool)\z/
+        args, result = $1.strip, TYPES.fetch($2)
+        types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
+        fail_at(node, "unknown argument type") if types.include?(nil)
+        return [types, result, contracts.reverse]
+      when /\A#\s*(requires|ensures):\s*(.+)\z/
+        contracts << [$1, $2, line]
+      else
+        fail_at(node, "invalid annotation at line #{line}")
+      end
+    end
+    fail_at(node, "expected #: (Integer, ...) -> Integer immediately above method and contracts")
+  end
+
+  def compile_method(n)
+    fail_at(n, "expected a top-level method") unless n.is_a?(Prism::DefNode) && !n.receiver
+    fail_at(n, "expected unique snake_case name") unless n.name.match?(/\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\z/) && !@functions.key?(n.name)
+    types, result, contracts = annotations(n)
+    params = n.parameters
+    args = params&.requireds || []
+    unless args.size == types.size && (!params || params.compact_child_nodes == args) &&
+           args.all? { |a| a.is_a?(Prism::RequiredParameterNode) }
+      fail_at(n, "expected #{types.size} required positional parameters")
+    end
+    env = args.map(&:name).zip(types).to_h
+    fail_at(n, "duplicate or reserved argument") if env.size != args.size || env.key?(:result)
+    fail_at(n, "empty or exceptional method") unless n.body.is_a?(Prism::StatementsNode)
+    code, actual = sequence(n.body.body, env)
+    fail_at(n, "expected #{result}, got #{actual}") unless result == actual
+    @functions[n.name] = Function.new(n.name, env, result, code, contracts)
+  end
+
+  def sequence(nodes, env)
+    n, *rest = nodes
+    if n.is_a?(Prism::LocalVariableWriteNode)
+      value, type = expression(n.value, env)
+      return [value, type] if rest.empty?
+      body, result = sequence(rest, env.merge(n.name => type))
+      return ["(let #{local(n.name)} := #{value}; #{body})", result]
+    end
+    if n.is_a?(Prism::ReturnNode)
+      args = n.arguments&.arguments || []
+      fail_at(n, "expected one final return value") unless rest.empty? && args.size == 1
+      return expression(args.first, env)
+    end
+    unless rest.empty?
+      if conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
+         n.statements.body.first.is_a?(Prism::ReturnNode)
+        return branch(n, sequence(n.statements.body, env), sequence(rest, env), env)
+      end
+      fail_at(n, "only assignments and return guards may precede the result")
+    end
+    expression(n, env)
+  end
+
+  def conditional?(n) = n.is_a?(Prism::IfNode) || n.is_a?(Prism::UnlessNode)
+  def alternative(n) = n.is_a?(Prism::UnlessNode) ? n.else_clause : n.subsequent
+
+  def branch(n, yes, no, env)
+    test = expect(n.predicate, env, "Bool")
+    yes, no = no, yes if n.is_a?(Prism::UnlessNode)
+    fail_at(n, "branch types differ") unless yes.last == no.last
+    ["(if #{test} then #{yes.first} else #{no.first})", yes.last]
+  end
+
+  def expect(n, env, type)
+    code, actual = expression(n, env)
+    fail_at(n, "expected #{type}, got #{actual}") unless actual == type
+    code
+  end
+
+  def expression(n, env)
+    case n
+    when Prism::IntegerNode then ["(#{n.value} : Int)", "Int"]
+    when Prism::TrueNode then ["true", "Bool"]
+    when Prism::FalseNode then ["false", "Bool"]
+    when Prism::LocalVariableReadNode
+      [local(n.name), env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }]
+    when Prism::ParenthesesNode
+      fail_at(n, "expected one expression") unless n.body.is_a?(Prism::StatementsNode) && n.body.body.size == 1
+      expression(n.body.body.first, env)
+    when Prism::AndNode, Prism::OrNode
+      op = n.is_a?(Prism::AndNode) ? "&&" : "||"
+      ["(#{expect(n.left, env, 'Bool')} #{op} #{expect(n.right, env, 'Bool')})", "Bool"]
+    when Prism::IfNode, Prism::UnlessNode
+      alt = alternative(n)
+      fail_at(n, "both branches required") unless n.statements && alt && alt.statements
+      other = alt.is_a?(Prism::ElseNode) ? sequence_expr(alt.statements, env) : expression(alt, env)
+      branch(n, sequence_expr(n.statements, env), other, env)
+    when Prism::CallNode then call(n, env)
+    else fail_at(n, "unsupported #{n.type}")
+    end
+  end
+
+  def sequence_expr(stmts, env)
+    # A nested return would exit the whole Ruby method.
+    fail_at(stmts, "expected a single branch expression") unless stmts.body.size == 1
+    expression(stmts.body.first, env)
+  end
+
+  def call(n, env)
+    args = n.arguments&.arguments || []
+    fail_at(n, "unsupported call") if n.block || n.safe_navigation?
+    unless n.receiver
+      f = @functions[n.name]
+      fail_at(n, "unknown method or wrong arity: #{n.name}") unless f && args.size == f.env.size
+      values = args.zip(f.env.values).map { |a, t| expect(a, env, t) }
+      return ["(#{(["Rules.«#{n.name}»"] + values).join(' ')})", f.type]
+    end
+    left, type = expression(n.receiver, env)
+    if args.empty?
+      return ["(!#{left})", "Bool"] if n.name == :! && type == "Bool"
+      return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
+    elsif args.size == 1
+      right = expect(args.first, env, type)
+      op = n.name.to_s
+      return ["(#{left} #{op} #{right})", "Bool"] if %w[== !=].include?(op)
+      if type == "Int"
+        return ["(#{left} #{op} #{right})", "Int"] if %w[+ - *].include?(op)
+        return ["(decide (#{left} #{op} #{right}))", "Bool"] if %w[< <= > >=].include?(op)
+      end
+    end
+    fail_at(n, "unsupported #{type} operation #{n.name}")
+  end
+end
