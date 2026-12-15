@@ -1,47 +1,31 @@
 # Calcite
 
-**Ruby の裏に、Lean が見える。**
+**See the Lean behind your Ruby.**
 
-透明な方解石の一種、氷州石を通して文字を見ると、光が二つに分かれ、文字が二重に見えます。Calcite という名前には、この複屈折のように、Ruby の実装を通して同じ計算の Lean での姿が見えるという意味を込めました。
+Calcite translates pure Ruby methods into Lean 4 definitions and turns contracts in Ruby comments into theorems. Once Lean checks the proofs, [Lydite](https://github.com/dak2/lydite) can compile the same definitions back to Ruby with RBS signatures.
 
-Ruby の純粋関数を Lean 4 の定義に変換し、契約コメントを定理にする小さなコンパイラです。Prism で構文を解析し、変換中に入力 Ruby は実行しません。Lean で定理を証明した後、[dak2/lydite](https://github.com/dak2/lydite) で同じ定義から Ruby と RBS を生成できます。
+The name comes from Iceland spar, a transparent variety of calcite. Look at a line of text through the crystal and you see it twice. This optical effect, called double refraction, captures the idea behind Calcite. A single computation comes into view as both a Ruby implementation and a Lean definition.
 
-## まず動かす
+## Quick start
 
-Ruby 4.0 と標準添付の Prism を使います。変換だけなら Lean は不要です。出力先には存在しないディレクトリを指定してください。手で書き加えた証明を保護するため上書きしません。
+Run these commands from the repository root with Ruby 4.0. Calcite uses Ruby's bundled Prism parser and never executes your input during translation. You can generate Lean files with Ruby alone.
 
 ```sh
 bin/calcite examples/pricing.rb model
 cat model/Rules.lean model/Proofs.lean
 ```
 
-同梱した変換済みの例は Ruby だけで動きます。
+Choose a new output directory each time. Calcite refuses to overwrite an existing directory so that any proofs you edited by hand stay intact.
+
+The repository includes the Ruby code that Lydite generated for the pricing example. Try it with Ruby alone.
 
 ```sh
 ruby -r ./out/rules -e 'p Rules.checkout(3000, 800, false)'  # 2700
 ```
 
-## 証明から再コンパイルまで
+## Write a contract
 
-[elan](https://github.com/leanprover/elan) を導入し、プロジェクト直下で次を実行します。確認した組み合わせは Ruby 4.0.10、Lean 4.36.0、以下の Lydite コミットです。
-
-```sh
-elan toolchain install leanprover/lean4:v4.36.0
-git clone https://github.com/dak2/lydite.git vendor/lydite
-(cd vendor/lydite && git checkout 981ca217a69bc26659a2e305dfd7b0d294d73bc0 && lake build)
-export PATH="$PWD/vendor/lydite/.lake/build/bin:$PATH"
-bin/calcite --verify examples/pricing.rb checked
-bin/calcite --roundtrip examples/pricing.rb verified
-ruby -r ./verified/out/rules -e 'p Rules.checkout(3000, 800, true)'  # 2200
-ruby test/run.rb
-```
-
-- 通常は Lake プロジェクトと再ビルド用の compile.sh を生成します。
-- `--verify` は `lake build Proofs` まで実行します。
-- `--roundtrip` はさらに Lydite を呼び、out/rules.rb と out/rules.rbs を作ります。検証モードではファイル全体で少なくとも1件の事後条件が必要です。契約のない補助関数も出力されます。
-- 自動証明は `simp` と `grind` を試します。失敗したら反例や前提の不足を検討し、必要に応じて Proofs.lean の証明を手で補い、出力先で `sh compile.sh` を実行してください。定理そのものを弱めたり `sorry` や公理で埋めたりすると保証は変わります。手動再ビルドに失敗した場合、以前の out が残ることがあります。
-
-## 契約を書く
+Suppose a coupon reduces the price of an item. The final price should never fall below zero or exceed the original price. If the coupon is worth less than the item, the price should drop by exactly the coupon amount.
 
 ```ruby
 #: (Integer, Integer) -> Integer
@@ -56,19 +40,65 @@ def discounted(price, coupon)
 end
 ```
 
-メソッド直前に空行を挟まず、型、前提、事後条件の順に書きます。型は RBS 風の位置引数表記です。各契約は1行の真偽式で、引数は呼び出し時の値、`result` は戻り値です。前提はすべての事後条件に適用されます。事後条件ごとに独立した定理が生成されます。例では「価格とクーポンが非負なら、値引き後は0以上かつ元の価格以下で、クーポンが価格未満ならその額だけ下がる」を任意の整数について証明します。
+Place the annotations directly above the method, with no blank lines between them. Write them in this order.
 
-型だけを書いて既存の計算を Lean に移し、後から性質を追加することもできます。業務上どんな性質が必要かは利用者が指定します。Rules.lean の関数を別の Lean ファイルから `import Rules` して、コメントの構文を超える定理を書いても構いません。
+1. `#:` gives the positional argument types and return type in an RBS-style signature.
+2. Each `# requires:` adds a precondition that applies to every theorem for this method.
+3. Each `# ensures:` states a postcondition and generates a separate theorem.
 
-## 対応範囲
+Each condition is a single-line Boolean expression. Argument names refer to their values when the method was called. The reserved name `result` refers to the return value.
 
-- トップレベルの snake_case メソッドと必須位置引数。引数名 result は予約済み。先に定義した関数をレシーバなしで呼べます。
-- Integer → Int、bool → Bool。整数リテラル、true、false、加減乗算、単項マイナス、大小比較、同型の等値・不等値、真偽値の論理演算。
-- ローカル代入、末尾の式または return、先頭や途中の `return 値 if 条件` と unless、両分岐が単一式の if/elsif/else、unless/else、三項演算子。
-- クラス、動的ディスパッチ、再帰、配列、文字列、nil、I/O、例外、ループ、除算や剰余などは未対応です。条件に整数を渡す Ruby の truthiness も拒否します。既存アプリからは対象の計算を独立したメソッドに切り出してください。
+In this example, Lean proves all three properties for every pair of nonnegative integers. You can start with just a type signature and add properties later. For properties beyond the annotation syntax, use `import Rules` in a separate Lean file and write the theorems directly.
 
-## 保証の境界
+## Verify and compile back to Ruby
 
-Lean が検査するのは **生成した定義が、指定した前提の下で各事後条件を満たすこと** です。前提が矛盾すると定理が自明になるため、前提もレビューしてください。前提は実行時のチェックにはなりません。Ruby の組み込み演算や呼び出し先が再定義されないことを仮定します。Calcite と Lydite 自体の意味保存は未証明です。Ruby に証明項は含まれません。レビュー用に入力、Rules.lean、Proofs.lean、ツールのバージョンと生成物を一緒に保存してください。
+Install [elan](https://github.com/leanprover/elan), then run the following commands from the repository root. The tested setup uses Ruby 4.0.10, Lean 4.36.0, and the Lydite revision pinned below.
 
-test/run.rb は実際に両例を再変換し、8件の定理を Lean で検査し、負数、100ビットを超える整数、送料の境界を含む288ケースで元の実装と再生成した Ruby を比較します。未対応入力の拒否と、偽の契約で Ruby の出力前に止まることも確認します。
+```sh
+elan toolchain install leanprover/lean4:v4.36.0
+git clone https://github.com/dak2/lydite.git vendor/lydite
+(cd vendor/lydite && git checkout 981ca217a69bc26659a2e305dfd7b0d294d73bc0 && lake build)
+export PATH="$PWD/vendor/lydite/.lake/build/bin:$PATH"
+bin/calcite --verify examples/pricing.rb checked
+bin/calcite --roundtrip examples/pricing.rb verified
+ruby -r ./verified/out/rules -e 'p Rules.checkout(3000, 800, true)'  # 2200
+```
+
+| Mode | What Calcite does |
+| --- | --- |
+| Default | Generates a Lake project with definitions in `Rules.lean`, theorems in `Proofs.lean`, and a rebuild script named `compile.sh`. |
+| `--verify` | Generates the project and runs `lake build Proofs`. |
+| `--roundtrip` | Verifies the project, then runs Lydite to generate `out/rules.rb` and `out/rules.rbs`. |
+
+Both verification modes require at least one postcondition in the input file. Calcite also exports helper methods without contracts.
+
+### When a proof fails
+
+Calcite tries Lean's `simp` and `grind` tactics. If they fail, look for a counterexample or a missing precondition. If the theorem holds but needs a different proof, edit the proof in `Proofs.lean` and run `sh compile.sh` from the generated project directory.
+
+Weakening a theorem, using `sorry`, or introducing an axiom changes what you can conclude from a successful build. If a manual rebuild fails, the previous files may still be present in `out/`.
+
+## Supported Ruby
+
+- **Methods** — Top-level `snake_case` methods with required positional arguments. Calls to previously defined methods must omit the receiver.
+- **Types** — Ruby `Integer` maps to Lean `Int`, and `bool` maps to `Bool`. Integer literals, `true`, and `false` are supported.
+- **Operators** — Addition, subtraction, multiplication, unary minus, integer comparisons, equality and inequality between values of the same type, and Boolean logic.
+- **Control flow** — Local assignments, a final expression or `return`, early returns guarded by `if` or `unless`, ternary expressions, and `if/elsif/else` or `unless/else` with one expression per branch.
+
+Conditions must be Boolean. Calcite rejects integers used as truthy values. Classes, dynamic dispatch, recursion, arrays, strings, `nil`, I/O, exceptions, loops, division, and remainder are currently unsupported. To use Calcite with an existing application, extract the computation into a standalone method.
+
+## What the proofs guarantee
+
+**Lean checks that the generated definitions satisfy the stated postconditions under the given preconditions.** Review the preconditions carefully. Contradictory assumptions make any conclusion provable. Preconditions do not become runtime checks.
+
+Calcite assumes that Ruby's built-in operations and the methods it calls keep their original definitions. Neither Calcite nor Lydite has a formal proof of semantic preservation. The generated Ruby contains no proof terms. For review, keep the Ruby input, `Rules.lean`, `Proofs.lean`, tool versions, and generated output together.
+
+## Tests
+
+With the toolchain above on your `PATH`, run the test suite from the repository root.
+
+```sh
+ruby test/run.rb
+```
+
+The suite translates both examples, checks eight theorems with Lean, and compares the original and regenerated Ruby across 288 cases. These include negative values, integers wider than 100 bits, and prices around the free-shipping threshold. It also checks that Calcite rejects unsupported inputs and stops before generating Ruby when a contract is false.
