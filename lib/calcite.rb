@@ -247,6 +247,20 @@ class Calcite
     ["(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))", result]
   end
 
+  def division(n, left, divisor)
+    unless divisor.is_a?(Prism::IntegerNode) && !divisor.value.zero?
+      fail_at(divisor, "expected a nonzero integer literal divisor")
+    end
+    # Ruby rounds down. Lean's Euclidean division agrees for a positive divisor.
+    # Negate both operands for a negative divisor, then restore the remainder sign.
+    negative = divisor.value.negative?
+    op = n.name == :div ? "/" : n.name.to_s
+    numerator = negative ? "(-#{left})" : left
+    result = "(#{numerator} #{op} (#{divisor.value.abs} : Int))"
+    result = "(-#{result})" if negative && op == "%"
+    [result, "Int"]
+  end
+
   def call(n, env)
     args = n.arguments&.arguments || []
     fail_at(n, "unsupported safe navigation") if n.safe_navigation?
@@ -288,6 +302,8 @@ class Calcite
     if args.empty?
       if type == "Int"
         case n.name
+        when :even? then return ["((#{left} % 2) == 0)", "Bool"]
+        when :odd? then return ["((#{left} % 2) == 1)", "Bool"]
         when :abs then return ["(let value := #{left}; if value < 0 then -value else value)", "Int"]
         when :zero? then return ["(#{left} == 0)", "Bool"]
         when :positive? then return ["(decide (#{left} > 0))", "Bool"]
@@ -297,6 +313,7 @@ class Calcite
       return ["(!#{left})", "Bool"] if n.name == :! && type == "Bool"
       return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
     elsif args.size == 1
+      return division(n, left, args.first) if type == "Int" && %i[/ div %].include?(n.name)
       right = expect(args.first, env, type)
       op = n.name.to_s
       return ["(#{left} #{op} #{right})", "Bool"] if %w[== !=].include?(op)
