@@ -2,7 +2,7 @@
 
 **See the Lean behind your Ruby.**
 
-Calcite translates pure Ruby methods into Lean 4 definitions and turns contracts in Ruby comments into theorems. Once Lean checks the proofs, [Lydite](https://github.com/dak2/lydite) can compile the same definitions back to Ruby with RBS signatures.
+Calcite translates pure Ruby methods into Lean 4 definitions and lets you check properties in a separate Lean file. Once Lean checks the proofs, [Lydite](https://github.com/dak2/lydite) can compile the same definitions back to Ruby with RBS signatures.
 
 The name comes from Iceland spar, a transparent variety of calcite. Look at a line of text through the crystal and you see it twice. This optical effect, called double refraction, captures the idea behind Calcite. A single computation comes into view as both a Ruby implementation and a Lean definition.
 
@@ -28,39 +28,35 @@ ruby -r ./out/rules -e 'p Rules.checkout(3000, 800, false)'  # 2700
 The [invoice example](examples/invoice.rb) combines a cart of signed prices, integer tax, and shipping tiers. With Lean and Lydite installed, run it end to end.
 
 ```sh
-bin/calcite --roundtrip examples/invoice.rb invoice_model
+bin/calcite --roundtrip --proofs examples/proofs/invoice.lean examples/invoice.rb invoice_model
 ruby -r ./invoice_model/out/rules -e 'p Rules.total([3000, 1999], "standard")'  # 5998
 ruby -r ./invoice_model/out/rules -e 'p Rules.total([3000, 2000], "standard")'  # 5500
 ```
 
 At 5,000 the standard shipping fee drops from 500 to zero. Tax rounds down to the nearest integer.
 
-## Write a contract
+## Write a Lean theorem
 
-Suppose a coupon reduces the price of an item. The final price should never fall below zero or exceed the original price. If the coupon is worth less than the item, the price should drop by exactly the coupon amount.
+Keep the calculation in Ruby and the properties you want to prove in Lean.
 
 ```ruby
 #: (Integer, Integer) -> Integer
-# requires: price >= 0
-# requires: coupon >= 0
-# ensures: result >= 0
-# ensures: result <= price
-# ensures: coupon >= price || result + coupon == price
 def discounted(price, coupon)
   balance = price - coupon
   balance < 0 ? 0 : balance
 end
 ```
 
-Place the annotations directly above the method, with no blank lines between them. Write them in this order.
+A separate Lean file can import the generated definitions. For example, this theorem proves that no coupon can make the final price negative.
 
-1. `#:` gives the positional argument types and return type in an RBS-style signature.
-2. Each `# requires:` adds a precondition that applies to every theorem for this method.
-3. Each `# ensures:` states a postcondition and generates a separate theorem.
+```lean
+import Rules
 
-Each condition is a single-line Boolean expression. Argument names refer to their values when the method was called. The reserved name `result` refers to the return value.
+theorem discount_nonnegative (p c : Int) : Rules.discounted p c ≥ 0 := by
+  simp [Rules.discounted] <;> grind
+```
 
-In this example, Lean proves all three properties for every pair of nonnegative integers. You can start with just a type signature and add properties later. For properties beyond the annotation syntax, use `import Rules` in a separate Lean file and write the theorems directly.
+Pass a trusted file with `--proofs FILE.lean`. Calcite copies it to the output project as `Proofs.lean`. Lean files can execute code during a build. Calcite never loads a neighboring Lean file automatically. See [Proofs.lean](Proofs.lean) for the pricing example.
 
 ## Verify and compile back to Ruby
 
@@ -71,22 +67,22 @@ elan toolchain install leanprover/lean4:v4.36.0
 git clone https://github.com/dak2/lydite.git vendor/lydite
 (cd vendor/lydite && git checkout 981ca217a69bc26659a2e305dfd7b0d294d73bc0 && lake build)
 export PATH="$PWD/vendor/lydite/.lake/build/bin:$PATH"
-bin/calcite --verify examples/pricing.rb checked
-bin/calcite --roundtrip examples/pricing.rb verified
+bin/calcite --verify --proofs Proofs.lean examples/pricing.rb checked
+bin/calcite --roundtrip --proofs Proofs.lean examples/pricing.rb verified
 ruby -r ./verified/out/rules -e 'p Rules.checkout(3000, 800, true)'  # 2200
 ```
 
 | Mode | What Calcite does |
 | --- | --- |
-| Default | Generates a Lake project with definitions in `Rules.lean`, theorems in `Proofs.lean`, and a rebuild script named `compile.sh`. |
-| `--verify` | Generates the project and runs `lake build Proofs`. |
+| Default | Generates a Lake project with definitions in `Rules.lean`, a `Proofs.lean` file, and a rebuild script named `compile.sh`. |
+| `--verify` | Generates the project and runs `lake build Rules Proofs`. |
 | `--roundtrip` | Verifies the project, then runs Lydite to generate `out/rules.rb` and `out/rules.rbs`. |
 
-Both verification modes require at least one postcondition in the input file. Calcite also exports helper methods without contracts.
+Without `--proofs`, Calcite creates a starter file containing only `import Rules`. Both build modes check that the definitions compile. No behavioral property is checked until you supply a theorem.
 
 ### When a proof fails
 
-Calcite tries Lean's `simp` and `grind` tactics. If they fail, look for a counterexample or a missing precondition. If the theorem holds but needs a different proof, edit the proof in `Proofs.lean` and run `sh compile.sh` from the generated project directory.
+The examples use Lean's `simp` and `grind` tactics. If they fail, look for a counterexample or a missing precondition. If the theorem holds but needs a different proof, edit the proof in `Proofs.lean` and run `sh compile.sh` from the generated project directory.
 
 Weakening a theorem, using `sorry`, or introducing an axiom changes what you can conclude from a successful build. If a manual rebuild fails, the previous files may still be present in `out/`.
 
@@ -120,4 +116,4 @@ With the toolchain above on your `PATH`, run the test suite from the repository 
 ruby test/run.rb
 ```
 
-The suite translates the example files, checks their theorems with Lean, and compares the original and regenerated Ruby across a range of inputs. These include negative values, integers wider than 100 bits, and prices around the free-shipping threshold. It also checks that Calcite rejects unsupported inputs and stops before generating Ruby when a contract is false.
+The suite translates the example files, checks their theorems with Lean, and compares the original and regenerated Ruby across a range of inputs. These include negative values, integers wider than 100 bits, and prices around the free-shipping threshold. It also checks that Calcite rejects unsupported inputs and stops before generating Ruby when a supplied proof fails.

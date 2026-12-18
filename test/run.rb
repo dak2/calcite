@@ -62,7 +62,7 @@ invalid = [
   "#: (Integer) -> Integer\ndef f(x); x; end\nputs 'side effect'"
 ]
 invalid.each do |source|
-  Calcite.new(source).proofs
+  Calcite.new(source).definitions
   raise "accepted #{source}"
 rescue Calcite::Error => e
   check(e.message.match?(/\d+:/), e.message)
@@ -72,14 +72,19 @@ puts "#{invalid.size} invalid inputs rejected"
 Dir.mktmpdir do |dir|
   cli = File.expand_path("bin/calcite")
   bad = "#{dir}/bad.rb"
-  File.write(bad, "#: (Integer) -> Integer\n# ensures: result > x\ndef same(x); x; end")
-  log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
+  File.write(bad, "#: (Integer) -> Integer\ndef same(result); result; end")
+  false_proof = "#{dir}/False.lean"
+  File.write(false_proof, "import Rules\ntheorem wrong : Rules.same 1 = 2 := by decide\n")
+  log, status = Open3.capture2e(cli, "--roundtrip", "--proofs", false_proof, bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
-  puts "False contract stopped generation of Ruby"
+  puts "False theorem stopped generation of Ruby"
+  log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
+  check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
   %w[pricing logic integers branches cases arrays blocks division strings helpers invoice].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
-    check(system(cli, "--roundtrip", src, dest), fixture)
+    proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
+    check(system(cli, "--roundtrip", "--proofs", proofs, src, dest), fixture)
     if fixture == "pricing"
       %w[Rules.lean Proofs.lean out/rules.rb out/rules.rbs].each do |file|
         check(File.read(file) == File.read("#{dest}/#{file}"), "stale #{file}")

@@ -3,11 +3,13 @@ require "prism"
 class Calcite
   class Error < StandardError; end
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int" }.freeze
-  Function = Data.define(:name, :env, :type, :body, :contracts)
+  Function = Data.define(:name, :env, :type, :body)
 
   def initialize(source)
     @functions = {}
-    parsed = parse(source)
+    parsed = Prism.parse(source)
+    error = parsed.errors.first
+    fail_at(error, error.message) if error
     @comments = parsed.comments.to_h { |c| [c.location.start_line, c.location.slice.strip] }
     @pending = {}
     @constants = {}
@@ -42,33 +44,6 @@ class Calcite
     @functions.keys.map { |name| "Rules.#{name}" }
   end
 
-  def proofs
-    out = ["import Rules", "namespace Rules", "set_option linter.unusedSimpArgs false"]
-    @functions.each_value do |f|
-      assumptions = []
-      count = 0
-      f.contracts.each do |kind, src, line|
-        env = f.env.dup
-        env[:result] = f.type if kind == "ensures"
-        nodes = parse(src, scopes: [env.keys], line: line).value.statements.body
-        raise Error, "#{line}: expected one contract expression" unless nodes.size == 1
-        expr = expect(nodes.first, env, "Bool")
-        if kind == "requires"
-          raise Error, "#{line}: requires must precede ensures" unless count.zero?
-          assumptions << "(_h#{assumptions.size} : #{expr} = true)"
-        else
-          count += 1
-          call = (["Rules.«#{f.name}»"] + f.env.keys.map { |k| local(k) }).join(" ")
-          goal = "(let v_result := #{call}; #{expr} = true)"
-          names = @functions.keys.map { |k| "Rules.«#{k}»" }.join(", ")
-          out << "theorem spec_#{f.name}_#{count} #{binders(f)} #{assumptions.join(' ')} :\n    #{goal} := by\n  simp [#{names}] at * <;> grind"
-        end
-      end
-      raise Error, "#{f.name}: requires without ensures" if count.zero? && !assumptions.empty?
-    end
-    (out << "end Rules").join("\n\n") + "\n"
-  end
-
   private
 
   def method_nodes(nodes)
@@ -88,13 +63,6 @@ class Calcite
     methods
   end
 
-  def parse(src, **opts)
-    parsed = Prism.parse(src, **opts)
-    error = parsed.errors.first
-    fail_at(error, error.message) if error
-    parsed
-  end
-
   def fail_at(node, message)
     loc = node.location
     raise Error, "#{loc.start_line}:#{loc.start_column + 1}: #{message}"
@@ -108,21 +76,18 @@ class Calcite
 
   def annotations(node)
     line = node.location.start_line
-    contracts = []
     while (comment = @comments.delete(line -= 1))
       case comment
       when /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool|String|Array\[Integer\])\z/
         args, result = $1.strip, TYPES.fetch($2)
         types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
         fail_at(node, "unknown argument type") if types.include?(nil)
-        return [types, result, contracts.reverse]
-      when /\A#\s*(requires|ensures):\s*(.+)\z/
-        contracts << [$1, $2, line]
+        return [types, result]
       else
         fail_at(node, "invalid annotation at line #{line}")
       end
     end
-    fail_at(node, "expected #: (Integer, ...) -> Integer immediately above method and contracts")
+    fail_at(node, "expected #: (Integer, ...) -> Integer immediately above method")
   end
 
   # Emit each callee before its callers. A recursive edge finds neither a
@@ -132,7 +97,7 @@ class Calcite
     n = @pending.delete(name)
     return unless n
 
-    types, result, contracts = annotations(n)
+    types, result = annotations(n)
     params = n.parameters
     args = params&.requireds || []
     unless args.size == types.size && (!params || params.compact_child_nodes == args) &&
@@ -140,11 +105,11 @@ class Calcite
       fail_at(n, "expected #{types.size} required positional parameters")
     end
     env = args.map(&:name).zip(types).to_h
-    fail_at(n, "duplicate or reserved argument") if env.size != args.size || env.key?(:result)
+    fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Prism::StatementsNode)
     code, actual = sequence(n.body.body, env)
     fail_at(n, "expected #{result}, got #{actual}") unless result == actual
-    @functions[n.name] = Function.new(n.name, env, result, code, contracts)
+    @functions[n.name] = Function.new(n.name, env, result, code)
   end
 
   def sequence(nodes, env, allow_return: true)

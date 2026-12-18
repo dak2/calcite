@@ -5,9 +5,11 @@ require "shellwords"
 require_relative "../lib/calcite"
 
 mode = :generate
+proof_file = nil
 options = OptionParser.new do |o|
-  o.banner = "Usage: calcite [--verify | --roundtrip] INPUT.rb NEW_DIRECTORY"
-  o.on("--verify", "Check the generated theorems with Lean") { mode = :verify }
+  o.banner = "Usage: calcite [--verify | --roundtrip] [--proofs FILE.lean] INPUT.rb NEW_DIRECTORY"
+  o.on("--proofs FILE", "Include a trusted Lean file importing Rules") { |path| proof_file = path }
+  o.on("--verify", "Check the generated definitions and any supplied proofs") { mode = :verify }
   o.on("--roundtrip", "Verify first, then compile with Lydite") { mode = :roundtrip }
 end
 
@@ -17,10 +19,8 @@ begin
   input, dest = ARGV
   compiler = Calcite.new(File.read(input))
   rules = compiler.definitions
-  proofs = compiler.proofs
-  if mode != :generate && !proofs.include?("theorem ")
-    abort "verification needs at least one # ensures: annotation"
-  end
+  proofs = proof_file ? File.read(proof_file) : "import Rules\n"
+  warn "No proof file supplied. Checking definitions only." if !proof_file && mode != :generate
 
   # Never overwrite a user-edited proof or leave stale Ruby in a failed build.
   Dir.mkdir(dest)
@@ -31,9 +31,9 @@ begin
     File.write("Rules.lean", rules)
     File.write("Proofs.lean", proofs)
     command = ["lydite", "compile", "Rules", *compiler.exports, "-o", "out"]
-    File.write("compile.sh", "set -eu\nlake build Proofs\n#{command.shelljoin}\n")
+    File.write("compile.sh", "set -eu\nlake build Rules Proofs\n#{command.shelljoin}\n")
     if mode != :generate
-      abort "Lean verification failed" unless system("lake", "build", "Proofs", exception: false)
+      abort "Lean verification failed" unless system("lake", "build", "Rules", "Proofs", exception: false)
       abort "Lydite compilation failed" if mode == :roundtrip && !system(*command)
     end
   end
