@@ -8,6 +8,12 @@ def check(value, message)
 end
 
 invalid = [
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { |x| x.zero? }; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.select { |x| x }; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { |x, y| x }; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { _1 }; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { |x| return xs }; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); y = 0; xs.map { |x| y += x }; end",
   "#: (Array[Integer]) -> Integer\ndef f(xs); xs[0]; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs << 1; end",
   "#: (Array[Integer]) -> bool\ndef f(xs); xs.include?(true); end",
@@ -57,7 +63,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic integers branches cases arrays].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -74,6 +80,7 @@ Dir.mktmpdir do |dir|
     load "#{dest}/out/rules.rb"
     ints = [-(2**100), -5000, -1, 0, 1, 4999, 5000, 5001, 2**100]
     bools = [true, false]
+    lists = [[], [0], [-1], [1, 1, -3], ints, [2**100, 2**100]]
     cases = case fixture
             when "pricing"
               { discounted: ints.product(ints), shipping: ints.product(bools),
@@ -85,8 +92,10 @@ Dir.mktmpdir do |dir|
               { adjust: ints.product(bools), scaled: ints.product }
             when "cases"
               { tier: (ints + [2, 3, 4, 5, 6, 7]).product, priority: ints.product(bools) }
+            when "blocks"
+              { offset: lists.product(ints), subtotal: lists.product(ints),
+                valid: lists.product, overdue: lists.product }
             when "arrays"
-              lists = [[], [0], [-1], [1, 1, -3], ints, [2**100, 2**100]]
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product }
             when "logic"

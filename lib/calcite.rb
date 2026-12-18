@@ -220,9 +220,42 @@ class Calcite
     expression(stmts.body.first, env)
   end
 
+  # Lean function, required block result, call result.
+  ARRAY_BLOCKS = {
+    map: ["map", "Int", "List Int"],
+    select: ["filter", "Bool", "List Int"],
+    all?: ["all", "Bool", "Bool"],
+    any?: ["any", "Bool", "Bool"]
+  }.freeze
+
+  def array_block(n, env)
+    list = expect(n.receiver, env, "List Int")
+    block = n.block
+    params = block.parameters
+    if params.is_a?(Prism::BlockParametersNode) && params.locals.empty?
+      args = params.parameters
+      param = args&.requireds&.first
+    end
+    unless param.is_a?(Prism::RequiredParameterNode) && args.compact_child_nodes == [param]
+      fail_at(block, "expected one explicit block parameter")
+    end
+    unless block.body.is_a?(Prism::StatementsNode) && block.body.body.size == 1
+      fail_at(block, "expected a single block expression")
+    end
+    op, expected, result = ARRAY_BLOCKS.fetch(n.name)
+    body = expect(block.body.body.first, env.merge(param.name => "Int"), expected)
+    ["(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))", result]
+  end
+
   def call(n, env)
     args = n.arguments&.arguments || []
-    fail_at(n, "unsupported call") if n.block || n.safe_navigation?
+    fail_at(n, "unsupported safe navigation") if n.safe_navigation?
+    if n.block
+      unless n.receiver && n.block.is_a?(Prism::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)
+        fail_at(n, "unsupported block call")
+      end
+      return array_block(n, env)
+    end
     unless n.receiver
       f = @functions[n.name]
       fail_at(n, "unknown method or wrong arity: #{n.name}") unless f && args.size == f.env.size
