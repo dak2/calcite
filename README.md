@@ -85,6 +85,7 @@ Weakening a theorem, using `sorry`, or introducing an axiom changes what you can
 - **Operators** — Addition, subtraction, multiplication, unary minus, integer comparisons, equality and inequality between values of the same type, and Boolean logic.
 - **Integer helpers** — `x.abs`, `x.zero?`, `x.positive?`, `x.negative?`, `[x, y].min`, and `[x, y].max`. The last two require exactly two integer expressions in a literal array. See [the examples](examples/integers.rb).
 - **Control flow** — Local assignments, a final expression or `return`, early returns guarded by `if` or `unless`, ternary expressions, and `if/elsif/else` or `unless/else` with one expression per branch. At the end of a method, branches may contain local assignments before the result. Integer locals support `+=`, `-=`, and `*=`. Nested returns and assignments inside subexpressions are rejected. See [branch examples](examples/branches.rb).
+- **Case expressions** — `case` supports same-type values, bounded integer ranges (`..` and `...`), and comma-separated alternatives. Omit the subject to use Boolean conditions. The first match wins. Every branch, including the required `else`, must return the same type. See [case examples](examples/cases.rb).
 
 Conditions must be Boolean. Calcite rejects integers used as truthy values. Classes, dynamic dispatch, recursion, arrays, strings, `nil`, I/O, exceptions, loops, division, and remainder are currently unsupported. To use Calcite with an existing application, extract the computation into a standalone method.
 
