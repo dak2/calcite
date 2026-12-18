@@ -8,6 +8,10 @@ def check(value, message)
 end
 
 invalid = [
+  "#: (String) -> String\ndef f(x); x + 3; end",
+  "#: (String) -> String\ndef f(x); x << x; end",
+  "#: (String) -> String\ndef f(x); \"hello \#{x}\"; end",
+  "#: () -> String\ndef f; \"\\xff\"; end",
   "#: (Integer) -> Integer\ndef f(x); x % 0; end",
   "#: (Integer) -> Integer\ndef f(x); x.div(x); end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { |x| x.zero? }; end",
@@ -65,7 +69,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic integers branches cases arrays blocks division].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -104,6 +108,11 @@ Dir.mktmpdir do |dir|
               numbers = (ints + (-7..7).to_a).uniq.product
               { quotient: numbers, remainder: numbers, negative_quotient: numbers,
                 negative_remainder: numbers, parity: numbers }
+            when "strings"
+              texts = ["", "a", "ab", "cab", "café", "é", "e\u0301", "🔷", "a\0b", "\"\\\n"]
+              pairs = texts.product(texts)
+              { join_label: pairs, display_label: texts.product, matching_edge: pairs,
+                contains_text: pairs, quote: texts.product, characters: texts.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
