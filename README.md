@@ -99,7 +99,7 @@ ruby -r ./verified/out/rules -e 'p Rules.checkout(3000, 800, true)'  # 2200
 | Mode | What Calcite does |
 | --- | --- |
 | Default | Generates a Lake project with definitions in `Rules.lean`, a `Proofs.lean` file, and a rebuild script named `compile.sh`. |
-| `--verify` | Generates the project and runs `lake build Rules Proofs`. |
+| `--verify` | Generates the project and runs `lake build Rules CheckProofs`. |
 | `--roundtrip` | Verifies the project, then runs Lydite to generate `out/rules.rb` and `out/rules.rbs`. |
 
 Without `--proofs`, Calcite creates a starter file containing only `import Rules`. Both build modes check that the definitions compile. No behavioral property is checked until you supply a theorem.
@@ -108,7 +108,7 @@ Without `--proofs`, Calcite creates a starter file containing only `import Rules
 
 The examples use Lean's `simp` and `grind` tactics. If they fail, look for a counterexample or a missing precondition. If the theorem holds but needs a different proof, edit the proof in `Proofs.lean` and run `sh compile.sh` from the generated project directory.
 
-Weakening a theorem, using `sorry`, or introducing an axiom changes what you can conclude from a successful build. If a manual rebuild fails, the previous files may still be present in `out/`.
+Calcite uses Lean's `collectAxioms` to reject declarations in `Proofs.lean` that depend on `sorry`, including through a helper. This check also runs in `compile.sh`. Use named theorems for properties you want to check. Anonymous `example` commands leave no declaration to inspect. Explicit axioms and the statements of your theorems remain your responsibility. If a manual rebuild fails, the previous files may still be present in `out/`.
 
 ## Supported Ruby
 
