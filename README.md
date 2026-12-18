@@ -35,12 +35,17 @@ ruby -r ./invoice_model/out/rules -e 'p Rules.total([3000, 2000], "standard")'  
 
 At 5,000 the standard shipping fee drops from 500 to zero. Tax rounds down to the nearest integer.
 
+## Type inference
+
+Plain Ruby is enough when the supported operations determine the types. Calcite follows values through local assignments, branches, blocks, and calls across the file. It chooses one signature per method and rejects conflicting uses.
+
+For example, `price - coupon` requires integers in the supported subset. In contrast, `x + y` alone could mean addition or concatenation. Calcite reports an ambiguous parameter in this case. You can supply an explicit signature for just that method. Inferred types describe the supported subset. Review the generated signatures before relying on them for dynamically typed callers.
+
 ## Write a Lean theorem
 
 Keep the calculation in Ruby and the properties you want to prove in Lean.
 
 ```ruby
-#: (Integer, Integer) -> Integer
 def discounted(price, coupon)
   balance = price - coupon
   balance < 0 ? 0 : balance

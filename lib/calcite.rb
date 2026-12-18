@@ -1,6 +1,9 @@
 require "prism"
+require_relative "calcite/inference"
 
 class Calcite
+  include Inference
+
   class Error < StandardError; end
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int" }.freeze
   Function = Data.define(:name, :env, :type, :body)
@@ -26,6 +29,9 @@ class Calcite
       end
       @pending[node.name] = node
     end
+    @annotations = @pending.transform_values { |node| annotations(node) }
+    @signatures = {}
+    infer_types if @annotations.value?(nil)
     @pending.keys.each { |name| compile_method(name) }
     @comments.each do |line, text|
       raise Error, "#{line}: misplaced annotation" if text.match?(/\A#\s*(?:requires|ensures|:)/)
@@ -75,19 +81,16 @@ class Calcite
   def binders(f) = f.env.map { |k, t| "(#{local(k)} : #{t})" }.join(" ")
 
   def annotations(node)
-    line = node.location.start_line
-    while (comment = @comments.delete(line -= 1))
-      case comment
-      when /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool|String|Array\[Integer\])\z/
-        args, result = $1.strip, TYPES.fetch($2)
-        types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
-        fail_at(node, "unknown argument type") if types.include?(nil)
-        return [types, result]
-      else
-        fail_at(node, "invalid annotation at line #{line}")
-      end
-    end
-    fail_at(node, "expected #: (Integer, ...) -> Integer immediately above method")
+    line = node.location.start_line - 1
+    comment = @comments[line]
+    return unless comment&.start_with?("#:")
+    @comments.delete(line)
+    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool|String|Array\[Integer\])\z/.match(comment)
+    fail_at(node, "invalid signature") unless match
+    args = match[1].strip
+    types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
+    fail_at(node, "unknown argument type") if types.include?(nil)
+    [types, TYPES.fetch(match[2])]
   end
 
   # Emit each callee before its callers. A recursive edge finds neither a
@@ -97,9 +100,10 @@ class Calcite
     n = @pending.delete(name)
     return unless n
 
-    types, result = annotations(n)
+    types, result = @annotations[name]
     params = n.parameters
     args = params&.requireds || []
+    types ||= @signatures[name] || args.map { TYPES.values }
     unless args.size == types.size && (!params || params.compact_child_nodes == args) &&
            args.all? { |a| a.is_a?(Prism::RequiredParameterNode) }
       fail_at(n, "expected #{types.size} required positional parameters")
@@ -108,7 +112,8 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Prism::StatementsNode)
     code, actual = sequence(n.body.body, env)
-    fail_at(n, "expected #{result}, got #{actual}") unless result == actual
+    result ||= actual
+    equal_types(n, result, actual)
     @functions[n.name] = Function.new(n.name, env, result, code)
   end
 
@@ -118,9 +123,11 @@ class Calcite
       value, type = expression(n.value, env)
       if n.is_a?(Prism::LocalVariableOperatorWriteNode)
         op = n.binary_operator
-        unless env[n.name] == "Int" && type == "Int" && %i[+ - *].include?(op)
+        unless env.key?(n.name) && %i[+ - *].include?(op)
           fail_at(n, "expected +=, -= or *= on integers")
         end
+        equal_types(n, env[n.name], "Int")
+        equal_types(n, type, "Int")
         value = "(#{local(n.name)} #{op} #{value})"
       end
       return [value, type] if rest.empty?
@@ -148,13 +155,13 @@ class Calcite
   def branch(n, yes, no, env)
     test = expect(n.predicate, env, "Bool")
     yes, no = no, yes if n.is_a?(Prism::UnlessNode)
-    fail_at(n, "branch types differ") unless yes.last == no.last
+    equal_types(n, yes.last, no.last)
     ["(if #{test} then #{yes.first} else #{no.first})", yes.last]
   end
 
   def expect(n, env, type)
     code, actual = expression(n, env)
-    fail_at(n, "expected #{type}, got #{actual}") unless actual == type
+    equal_types(n, type, actual)
     code
   end
 
@@ -203,7 +210,7 @@ class Calcite
     n.conditions.reverse_each do |clause|
       fail_at(clause, "empty when branch") unless clause.statements
       body, actual = branch_body(clause.statements, env, tail)
-      fail_at(clause, "case branch types differ") unless actual == result
+      equal_types(clause, result, actual)
       tests = clause.conditions.map { |item| case_test(item, env, type) }
       code = "(if (#{tests.join(' || ')}) then #{body} else #{code})"
     end
@@ -215,7 +222,8 @@ class Calcite
     return expect(item, env, "Bool") unless type
     return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Prism::RangeNode)
 
-    unless type == "Int" && item.left && item.right
+    equal_types(item, type, "Int")
+    unless item.left && item.right
       fail_at(item, "expected a bounded integer range")
     end
     low = expect(item.left, env, "Int")
@@ -295,6 +303,7 @@ class Calcite
       return ["(#{n.name} #{a} #{b})", "Int"]
     end
     left, type = expression(n.receiver, env)
+    return infer_operation(n, type, args, env) if @constraints
     if type == "String"
       case n.name
       when :size, :length
