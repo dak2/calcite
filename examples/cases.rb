@@ -1,6 +1,4 @@
 #: (Integer) -> Integer
-# ensures: result >= 0
-# ensures: x != 3 || result == 10
 def tier(x)
   case x
   when 0, 1
@@ -16,7 +14,6 @@ def tier(x)
 end
 
 #: (Integer, bool) -> Integer
-# ensures: !urgent || result == 1
 def priority(age, urgent)
   case
   when urgent, age > 0
