@@ -8,6 +8,8 @@ def check(value, message)
 end
 
 invalid = [
+  "#: (Integer) -> Integer\ndef f(x); x % 0; end",
+  "#: (Integer) -> Integer\ndef f(x); x.div(x); end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { |x| x.zero? }; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.select { |x| x }; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { |x, y| x }; end",
@@ -34,7 +36,7 @@ invalid = [
   "#: (Integer) -> Integer\ndef f(x); [x].min; end",
   "#: (bool) -> bool\ndef f(x); x.zero?; end",
   "def f(x); x; end",
-  "#: (Integer) -> Integer\ndef f(x); x / 2; end",
+  "#: (Integer) -> Integer\ndef f(x); x / 0; end",
   "#: (Integer) -> Integer\ndef f(x); x + true; end",
   "#: (Integer) -> Integer\ndef f(x); x ? 1 : 0; end",
   "#: (Integer) -> Integer\ndef f(x); puts x; x; end",
@@ -63,7 +65,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic integers branches cases arrays blocks].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -98,6 +100,10 @@ Dir.mktmpdir do |dir|
             when "arrays"
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product }
+            when "division"
+              numbers = (ints + (-7..7).to_a).uniq.product
+              { quotient: numbers, remainder: numbers, negative_quotient: numbers,
+                negative_remainder: numbers, parity: numbers }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
