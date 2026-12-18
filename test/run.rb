@@ -7,7 +7,26 @@ def check(value, message)
   raise message unless value
 end
 
+inferred = Calcite.new(<<~RUBY).definitions
+  # A helper can constrain its caller, or a caller can constrain its helper.
+  def add(x, y)
+    x + y
+  end
+  def total(items)
+    add(items.sum, 10)
+  end
+  def greet(person)
+    "Hello " + person
+  end
+RUBY
+check(inferred.include?("«add» (v_x : Int) (v_y : Int) : Int"), inferred)
+check(inferred.include?("«greet» (v_person : String) : String"), inferred)
+
 invalid = [
+  "def add(x, y); x + y; end",
+  "def size(items); items.size; end",
+  "def conflict(x); x ? x + 1 : 0; end",
+  "def f(x); x; end\ndef g; f(1); end\ndef h; f(false); end",
   "module A\n#: () -> Integer\ndef f; 1; end\nend",
   "module A\n#: () -> Integer\ndef self.f; MISSING; end\nend",
   "module A; RATE = 1; RATE = 2; end",
@@ -72,7 +91,7 @@ puts "#{invalid.size} invalid inputs rejected"
 Dir.mktmpdir do |dir|
   cli = File.expand_path("bin/calcite")
   bad = "#{dir}/bad.rb"
-  File.write(bad, "#: (Integer) -> Integer\ndef same(result); result; end")
+  File.write(bad, "def same(result); result + 0; end")
   false_proof = "#{dir}/False.lean"
   File.write(false_proof, "import Rules\ntheorem wrong : Rules.same 1 = 2 := by decide\n")
   log, status = Open3.capture2e(cli, "--roundtrip", "--proofs", false_proof, bad, "#{dir}/bad")
