@@ -8,6 +8,11 @@ def check(value, message)
 end
 
 invalid = [
+  "module A\n#: () -> Integer\ndef f; 1; end\nend",
+  "module A\n#: () -> Integer\ndef self.f; MISSING; end\nend",
+  "module A; RATE = 1; RATE = 2; end",
+  "module A; RATE = system('date'); end",
+  "module A; module B; end; end",
   "#: (Integer) -> Integer\ndef f(x); g(x); end\n#: (Integer) -> Integer\ndef g(x); f(x); end",
   "#: (Integer) -> bool\ndef f?(x); true; end\n#: (Integer) -> bool\ndef f?(x); false; end",
   "#: (String) -> String\ndef f(x); x + 3; end",
@@ -71,7 +76,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic integers branches cases arrays blocks division strings helpers].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -83,7 +88,7 @@ Dir.mktmpdir do |dir|
     # Only execute these trusted test fixtures, never arbitrary compiler inputs.
     original = Module.new
     original.module_eval(File.read(src), src)
-    obj = Object.new.extend(original)
+    obj = fixture == "invoice" ? original.const_get(:Invoice) : Object.new.extend(original)
     Object.send(:remove_const, :Rules) if defined?(Rules)
     load "#{dest}/out/rules.rb"
     ints = [-(2**100), -5000, -1, 0, 1, 4999, 5000, 5001, 2**100]
@@ -117,6 +122,10 @@ Dir.mktmpdir do |dir|
                 contains_text: pairs, quote: texts.product, characters: texts.product }
             when "helpers"
               { delivery: ints.product(bools), free?: ints.product(bools), qualified?: ints.product }
+            when "invoice"
+              modes = %w[pickup express standard]
+              carts = lists + [[4999], [4999, 1], [5001], [2500, 2500, -1]]
+              { total: carts.product(modes), tax: ints.product, shipping: ints.product(modes) }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
