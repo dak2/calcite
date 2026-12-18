@@ -98,6 +98,20 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", "--proofs", false_proof, bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False theorem stopped generation of Ruby"
+
+  unfinished = "#{dir}/unfinished"
+  File.write(false_proof, <<~LEAN)
+    import Rules
+    set_option warn.sorry false
+    private theorem missing : False := by sorry
+    theorem wrong : Rules.same 1 = 2 := missing.elim
+  LEAN
+  log, status = Open3.capture2e(cli, "--roundtrip", "--proofs", false_proof, bad, unfinished)
+  check(!status.success? && log.include?("depends on sorry") && !File.exist?("#{unfinished}/out"), log)
+  log, status = Open3.capture2e("sh", "compile.sh", chdir: unfinished)
+  check(!status.success? && log.include?("depends on sorry") && !File.exist?("#{unfinished}/out"), log)
+  puts "Incomplete proofs stopped both the CLI and the rebuild script"
+
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
   %w[pricing logic integers branches cases arrays blocks division strings helpers invoice].each do |fixture|

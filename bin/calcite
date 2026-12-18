@@ -27,15 +27,15 @@ begin
   # Never overwrite a user-edited proof or leave stale Ruby in a failed build.
   Dir.mkdir(dest)
   Dir.chdir(dest) do
-    %w[lean-toolchain lakefile.toml].each do |file|
+    %w[lean-toolchain lakefile.toml CheckProofs.lean].each do |file|
       FileUtils.cp(File.expand_path("../#{file}", __dir__), ".")
     end
     File.write("Rules.lean", rules)
     File.write("Proofs.lean", proofs)
     command = ["lydite", "compile", "Rules", *compiler.exports, "-o", "out"]
-    File.write("compile.sh", "set -eu\nlake build Rules Proofs\n#{command.shelljoin}\n")
+    File.write("compile.sh", "set -eu\nlake build Rules CheckProofs\n#{command.shelljoin}\n")
     if mode != :generate
-      abort "Lean verification failed" unless system("lake", "build", "Rules", "Proofs", exception: false)
+      abort "Lean verification failed" unless system("lake", "build", "Rules", "CheckProofs", exception: false)
       abort "Lydite compilation failed" if mode == :roundtrip && !system(*command)
     end
   end
