@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 require "optparse"
 require "fileutils"
+require "shellwords"
 require_relative "../lib/calcite"
 
 mode = :generate
@@ -30,7 +31,7 @@ begin
     File.write("Rules.lean", rules)
     File.write("Proofs.lean", proofs)
     command = ["lydite", "compile", "Rules", *compiler.exports, "-o", "out"]
-    File.write("compile.sh", "set -eu\nlake build Proofs\n#{command.join(' ')}\n")
+    File.write("compile.sh", "set -eu\nlake build Proofs\n#{command.shelljoin}\n")
     if mode != :generate
       abort "Lean verification failed" unless system("lake", "build", "Proofs", exception: false)
       abort "Lydite compilation failed" if mode == :roundtrip && !system(*command)

@@ -9,7 +9,15 @@ class Calcite
     @functions = {}
     parsed = parse(source)
     @comments = parsed.comments.to_h { |c| [c.location.start_line, c.location.slice.strip] }
-    parsed.value.statements.body.each { |node| compile_method(node) }
+    @pending = {}
+    parsed.value.statements.body.each do |node|
+      fail_at(node, "expected a top-level method") unless node.is_a?(Prism::DefNode) && !node.receiver
+      unless node.name.match?(/\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\??\z/) && !@pending.key?(node.name)
+        fail_at(node, "expected unique snake_case name")
+      end
+      @pending[node.name] = node
+    end
+    @pending.keys.each { |name| compile_method(name) }
     @comments.each do |line, text|
       raise Error, "#{line}: misplaced annotation" if text.match?(/\A#\s*(?:requires|ensures|:)/)
     end
@@ -93,9 +101,13 @@ class Calcite
     fail_at(node, "expected #: (Integer, ...) -> Integer immediately above method and contracts")
   end
 
-  def compile_method(n)
-    fail_at(n, "expected a top-level method") unless n.is_a?(Prism::DefNode) && !n.receiver
-    fail_at(n, "expected unique snake_case name") unless n.name.match?(/\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\z/) && !@functions.key?(n.name)
+  # Emit each callee before its callers. A recursive edge finds neither a
+  # pending nor a finished definition, so cycles cannot generate recursive Lean.
+  def compile_method(name)
+    return @functions[name] if @functions.key?(name)
+    n = @pending.delete(name)
+    return unless n
+
     types, result, contracts = annotations(n)
     params = n.parameters
     args = params&.requireds || []
@@ -279,8 +291,9 @@ class Calcite
       return array_block(n, env)
     end
     unless n.receiver
-      f = @functions[n.name]
-      fail_at(n, "unknown method or wrong arity: #{n.name}") unless f && args.size == f.env.size
+      f = compile_method(n.name)
+      fail_at(n, "unknown or recursive method: #{n.name}") unless f
+      fail_at(n, "wrong arity: #{n.name}") unless args.size == f.env.size
       values = args.zip(f.env.values).map { |a, t| expect(a, env, t) }
       return ["(#{(["Rules.«#{n.name}»"] + values).join(' ')})", f.type]
     end
