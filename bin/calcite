@@ -6,10 +6,12 @@ require_relative "../lib/calcite"
 
 mode = :generate
 proof_file = nil
+baseline = nil
 rbs_file = nil
 options = OptionParser.new do |o|
-  o.banner = "Usage: calcite [--verify | --roundtrip] [--rbs FILE.rbs] [--proofs FILE.lean] INPUT.rb NEW_DIRECTORY"
+  o.banner = "Usage: calcite [--verify | --roundtrip] [--rbs FILE.rbs] [--proofs FILE.lean | --compare OLD.rb] INPUT.rb NEW_DIRECTORY"
   o.on("--rbs FILE", "Read optional method signatures from an RBS file") { |path| rbs_file = path }
+  o.on("--compare OLD.rb", "Prove equivalence to an earlier Ruby file") { |path| baseline = path }
   o.on("--proofs FILE", "Include a trusted Lean file importing Rules") { |path| proof_file = path }
   o.on("--verify", "Check the generated definitions and any supplied proofs") { mode = :verify }
   o.on("--roundtrip", "Verify first, then compile with Lydite") { mode = :roundtrip }
@@ -19,10 +21,17 @@ begin
   options.parse!
   abort options.to_s unless ARGV.size == 2
   input, dest = ARGV
-  compiler = Calcite.new(File.read(input), rbs: rbs_file && File.read(rbs_file))
+  abort "--compare and --proofs are mutually exclusive" if baseline && proof_file
+  rbs = File.read(rbs_file) if rbs_file
+  compiler = Calcite.new(File.read(input), rbs: rbs)
   rules = compiler.definitions
-  proofs = proof_file ? File.read(proof_file) : "import Rules\n"
-  warn "No proof file supplied. Checking definitions only." if !proof_file && mode != :generate
+  if baseline
+    mode = :verify if mode == :generate
+    proofs = compiler.compare(File.read(baseline), rbs: rbs)
+  else
+    proofs = proof_file ? File.read(proof_file) : "import Rules\n"
+    warn "No proof file supplied. Checking definitions only." if !proof_file && mode != :generate
+  end
 
   # Never overwrite a user-edited proof or leave stale Ruby in a failed build.
   Dir.mkdir(dest)
@@ -35,7 +44,11 @@ begin
     command = ["lydite", "compile", "Rules", *compiler.exports, "-o", "out"]
     File.write("compile.sh", "set -eu\nlake build Rules CheckProofs\n#{command.shelljoin}\n")
     if mode != :generate
-      abort "Lean verification failed" unless system("lake", "build", "Rules", "CheckProofs", exception: false)
+      unless system("lake", "build", "Rules", "CheckProofs", exception: false)
+        abort "Equivalence not established. See #{dest}/Proofs.lean" if baseline
+        abort "Lean verification failed"
+      end
+      puts "Lean proved equivalence for #{compiler.exports.size} method(s)." if baseline
       abort "Lydite compilation failed" if mode == :roundtrip && !system(*command)
     end
   end

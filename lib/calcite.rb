@@ -1,5 +1,6 @@
 require "prism"
 require_relative "calcite/inference"
+require_relative "calcite/comparison"
 require_relative "calcite/signatures"
 
 class Calcite
@@ -45,15 +46,17 @@ class Calcite
     raise Error, "no methods found" if @functions.empty?
   end
 
+  def namespace = "Rules"
+
   def definitions
     defs = @functions.values.map do |f|
       "def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}"
     end
-    "namespace Rules\n\n#{defs.join("\n\n")}\n\nend Rules\n"
+    "namespace #{namespace}\n\n#{defs.join("\n\n")}\n\nend #{namespace}\n"
   end
 
   def exports
-    @functions.keys.map { |name| "Rules.#{name}" }
+    @functions.keys.map { |name| "#{namespace}.#{name}" }
   end
 
   private
@@ -300,7 +303,7 @@ class Calcite
       fail_at(n, "unknown or recursive method: #{n.name}") unless f
       fail_at(n, "wrong arity: #{n.name}") unless args.size == f.env.size
       values = args.zip(f.env.values).map { |a, t| expect(a, env, t) }
-      return ["(#{(["Rules.«#{n.name}»"] + values).join(' ')})", f.type]
+      return ["(#{(["#{namespace}.«#{n.name}»"] + values).join(' ')})", f.type]
     end
     if n.receiver.is_a?(Prism::ArrayNode) && %i[min max].include?(n.name)
       items = n.receiver.elements

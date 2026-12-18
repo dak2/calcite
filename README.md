@@ -102,7 +102,21 @@ ruby -r ./verified/out/rules -e 'p Rules.checkout(3000, 800, true)'  # 2200
 | `--verify` | Generates the project and runs `lake build Rules CheckProofs`. |
 | `--roundtrip` | Verifies the project, then runs Lydite to generate `out/rules.rb` and `out/rules.rbs`. |
 
-Without `--proofs`, Calcite creates a starter file containing only `import Rules`. Both build modes check that the definitions compile. No behavioral property is checked until you supply a theorem.
+Without `--proofs` or `--compare`, Calcite creates a starter file containing only `import Rules`. Both build modes check that the definitions compile. No behavioral property is checked until you supply a theorem.
+
+### Check a refactor
+
+With Lean installed, compare two Ruby files directly. Neither file needs annotations.
+
+```sh
+bin/calcite --compare examples/pricing.rb examples/refactored.rb comparison
+```
+
+The [refactor](examples/refactored.rb) replaces a conditional discount with `max` and rewrites the free-shipping guard. Calcite generates a Lean equality theorem for every method and runs Lean immediately. Each theorem compares the old and new definitions for all inputs of their inferred types. Inspect `comparison/Proofs.lean` to review the statements and proofs.
+
+Both files must have the same module name, method names (including helpers), positional types, and return types. Parameter names and method order can change. Pass `--rbs FILE` to apply the same signatures to both files. Use `--roundtrip` to compile the new definitions back to Ruby after the proofs pass. Run `--proofs` separately to check handwritten properties.
+
+A nonzero exit means the comparison did not establish equivalence. For example, changing `total < 5000` to `total <= 5000` changes shipping for nonmembers at 5,000. A valid refactor may also need a stronger proof than the generated tactics can find. A successful comparison concerns the two Lean translations and relies on Calcite translating Ruby correctly.
 
 ### When a proof fails
 

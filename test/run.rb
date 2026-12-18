@@ -189,3 +189,5 @@ Dir.mktmpdir do |dir|
     end
   end
 end
+
+require_relative "comparison"
