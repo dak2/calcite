@@ -2,7 +2,7 @@ require "prism"
 
 class Calcite
   class Error < StandardError; end
-  TYPES = { "Integer" => "Int", "bool" => "Bool", "Array[Integer]" => "List Int" }.freeze
+  TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int" }.freeze
   Function = Data.define(:name, :env, :type, :body, :contracts)
 
   def initialize(source)
@@ -79,7 +79,7 @@ class Calcite
     contracts = []
     while (comment = @comments.delete(line -= 1))
       case comment
-      when /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool|Array\[Integer\])\z/
+      when /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool|String|Array\[Integer\])\z/
         args, result = $1.strip, TYPES.fetch($2)
         types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
         fail_at(node, "unknown argument type") if types.include?(nil)
@@ -159,6 +159,14 @@ class Calcite
 
   def expression(n, env, tail: false)
     case n
+    when Prism::StringNode
+      text = n.unescaped
+      unless text.ascii_only? || (text.encoding == Encoding::UTF_8 && text.valid_encoding?)
+        fail_at(n, "expected a valid UTF-8 string")
+      end
+      # Escape controls, quotes and backslashes using Lean's fixed-width escapes.
+      literal = text.gsub(/[[:cntrl:]"\\]/) { |ch| format('\\u%04x', ch.ord) }
+      [%("#{literal}"), "String"]
     when Prism::ArrayNode
       items = n.elements.map { |item| expect(item, env, "Int") }
       ["([#{items.join(', ')}] : List Int)", "List Int"]
@@ -283,6 +291,19 @@ class Calcite
       return ["(#{n.name} #{a} #{b})", "Int"]
     end
     left, type = expression(n.receiver, env)
+    if type == "String"
+      case n.name
+      when :size, :length
+        return ["(Int.ofNat (String.length #{left}))", "Int"] if args.empty?
+      when :empty?
+        return ["(String.isEmpty #{left})", "Bool"] if args.empty?
+      when :+
+        return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
+      when :start_with?, :end_with?, :include?
+        op = { start_with?: "startsWith", end_with?: "endsWith", include?: "contains" }.fetch(n.name)
+        return ["(String.#{op} #{left} #{expect(args.first, env, type)})", "Bool"] if args.size == 1
+      end
+    end
     if type == "List Int"
       case n.name
       when :size, :length
