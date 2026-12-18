@@ -23,6 +23,18 @@ The repository includes the Ruby code that Lydite generated for the pricing exam
 ruby -r ./out/rules -e 'p Rules.checkout(3000, 800, false)'  # 2700
 ```
 
+### Compile a module
+
+The [invoice example](examples/invoice.rb) combines a cart of signed prices, integer tax, and shipping tiers. With Lean and Lydite installed, run it end to end.
+
+```sh
+bin/calcite --roundtrip examples/invoice.rb invoice_model
+ruby -r ./invoice_model/out/rules -e 'p Rules.total([3000, 1999], "standard")'  # 5998
+ruby -r ./invoice_model/out/rules -e 'p Rules.total([3000, 2000], "standard")'  # 5500
+```
+
+At 5,000 the standard shipping fee drops from 500 to zero. Tax rounds down to the nearest integer.
+
 ## Write a contract
 
 Suppose a coupon reduces the price of an item. The final price should never fall below zero or exceed the original price. If the coupon is worth less than the item, the price should drop by exactly the coupon amount.
@@ -81,6 +93,7 @@ Weakening a theorem, using `sorry`, or introducing an axiom changes what you can
 ## Supported Ruby
 
 - **Methods** — Top-level `snake_case` methods with required positional arguments. Names may end in `?`. Methods may call each other in any order without a receiver. Recursive cycles are rejected. See [helper examples](examples/helpers.rb).
+- **Modules** — A file may contain one named module with `def self.method` definitions and integer literal constants. Methods can call helpers with or without `self.`. Calcite inlines constants and exports the functions under `Rules`. Nested modules, instance methods, and external constants are unsupported.
 - **Types** — Ruby `Integer` maps to Lean `Int`, and `bool` maps to `Bool`. Integer literals, `true`, and `false` are supported.
 - **Strings** — `String` accepts UTF-8 text, plain literals, `+`, `==`, `!=`, `empty?`, `length`, `size`, and single-argument `start_with?`, `end_with?`, and `include?`. Length counts Unicode code points. Interpolation and mutation are unsupported. See [string examples](examples/strings.rb).
 - **Integer arrays** — `Array[Integer]` maps to `List Int`. Use integer array literals (including `[]`), `+`, `==`, `!=`, `size`, `length`, `empty?`, `include?`, `reverse`, and zero-argument `sum`. Arrays have value semantics. Lydite copies them on entry and return. Indexing and mutation are unsupported. See [array examples](examples/arrays.rb).
