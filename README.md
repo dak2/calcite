@@ -80,7 +80,7 @@ Weakening a theorem, using `sorry`, or introducing an axiom changes what you can
 
 ## Supported Ruby
 
-- **Methods** — Top-level `snake_case` methods with required positional arguments. Calls to previously defined methods must omit the receiver.
+- **Methods** — Top-level `snake_case` methods with required positional arguments. Names may end in `?`. Methods may call each other in any order without a receiver. Recursive cycles are rejected. See [helper examples](examples/helpers.rb).
 - **Types** — Ruby `Integer` maps to Lean `Int`, and `bool` maps to `Bool`. Integer literals, `true`, and `false` are supported.
 - **Strings** — `String` accepts UTF-8 text, plain literals, `+`, `==`, `!=`, `empty?`, `length`, `size`, and single-argument `start_with?`, `end_with?`, and `include?`. Length counts Unicode code points. Interpolation and mutation are unsupported. See [string examples](examples/strings.rb).
 - **Integer arrays** — `Array[Integer]` maps to `List Int`. Use integer array literals (including `[]`), `+`, `==`, `!=`, `size`, `length`, `empty?`, `include?`, `reverse`, and zero-argument `sum`. Arrays have value semantics. Lydite copies them on entry and return. Indexing and mutation are unsupported. See [array examples](examples/arrays.rb).
