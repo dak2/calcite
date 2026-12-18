@@ -1,0 +1,5 @@
+class Object
+  def join_label: (String, String) -> String
+  def contains_text: (String, String) -> bool
+  def characters: (String) -> Integer
+end

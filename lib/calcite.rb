@@ -1,14 +1,16 @@
 require "prism"
 require_relative "calcite/inference"
+require_relative "calcite/signatures"
 
 class Calcite
   include Inference
+  include Signatures
 
   class Error < StandardError; end
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int" }.freeze
   Function = Data.define(:name, :env, :type, :body)
 
-  def initialize(source)
+  def initialize(source, rbs: nil)
     @functions = {}
     parsed = Prism.parse(source)
     error = parsed.errors.first
@@ -19,7 +21,7 @@ class Calcite
     methods = method_nodes(parsed.value.statements.body)
     methods.each do |node|
       fail_at(node, "expected a method definition") unless node.is_a?(Prism::DefNode)
-      if @module_body
+      if @module_name
         fail_at(node, "expected def self.method") unless node.receiver.is_a?(Prism::SelfNode)
       elsif node.receiver
         fail_at(node, "expected a top-level method")
@@ -30,11 +32,15 @@ class Calcite
       @pending[node.name] = node
     end
     @annotations = @pending.transform_values { |node| annotations(node) }
+    read_rbs(rbs) if rbs
     @signatures = {}
     infer_types if @annotations.value?(nil)
     @pending.keys.each { |name| compile_method(name) }
     @comments.each do |line, text|
-      raise Error, "#{line}: misplaced annotation" if text.match?(/\A#\s*(?:requires|ensures|:)/)
+      if text.match?(/\A#\s*(?:requires|ensures):/)
+        raise Error, "#{line}: move this property to a Lean file and pass --proofs FILE"
+      end
+      raise Error, "#{line}: misplaced signature" if text.start_with?("#:")
     end
     raise Error, "no methods found" if @functions.empty?
   end
@@ -59,7 +65,7 @@ class Calcite
       fail_at(mod, "expected one named module with a method body")
     end
 
-    @module_body = true
+    @module_name = mod.name
     constants, methods = mod.body.body.partition { |n| n.is_a?(Prism::ConstantWriteNode) }
     constants.each do |node|
       fail_at(node, "duplicate constant") if @constants.key?(node.name)
@@ -289,7 +295,7 @@ class Calcite
       end
       return array_block(n, env)
     end
-    if !n.receiver || (@module_body && n.receiver.is_a?(Prism::SelfNode))
+    if !n.receiver || (@module_name && n.receiver.is_a?(Prism::SelfNode))
       f = compile_method(n.name)
       fail_at(n, "unknown or recursive method: #{n.name}") unless f
       fail_at(n, "wrong arity: #{n.name}") unless args.size == f.env.size
