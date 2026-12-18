@@ -306,7 +306,7 @@ class Calcite
       items = n.receiver.elements
       fail_at(n, "expected [x, y].min or [x, y].max") unless items.size == 2 && args.empty?
       a, b = items.map { |item| expect(item, env, "Int") }
-      return ["(#{n.name} #{a} #{b})", "Int"]
+      return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", "Int"]
     end
     left, type = expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints

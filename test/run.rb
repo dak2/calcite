@@ -91,6 +91,15 @@ puts "#{invalid.size} invalid inputs rejected"
 
 Dir.mktmpdir do |dir|
   cli = File.expand_path("bin/calcite")
+  # Ruby dispatches [x, 0].max to Array even when the file defines its own max.
+  shadow = "#{dir}/shadow"
+  check(system(cli, "--roundtrip", "--proofs", "test/fixtures/shadow.lean",
+               "test/fixtures/shadow.rb", shadow), "shadowed extrema")
+  load "#{shadow}/out/rules.rb"
+  [-10, 0, 42, 100, 101].each do |x|
+    check(Rules.clamp_score(x) == x.clamp(0, 100), "incorrect clamp for #{x}")
+  end
+
   bad = "#{dir}/bad.rb"
   File.write(bad, "def same(result); result + 0; end")
   false_proof = "#{dir}/False.lean"
