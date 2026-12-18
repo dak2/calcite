@@ -188,8 +188,22 @@ class Calcite
       values = args.zip(f.env.values).map { |a, t| expect(a, env, t) }
       return ["(#{(["Rules.«#{n.name}»"] + values).join(' ')})", f.type]
     end
+    if n.receiver.is_a?(Prism::ArrayNode) && %i[min max].include?(n.name)
+      items = n.receiver.elements
+      fail_at(n, "expected [x, y].min or [x, y].max") unless items.size == 2 && args.empty?
+      a, b = items.map { |item| expect(item, env, "Int") }
+      return ["(#{n.name} #{a} #{b})", "Int"]
+    end
     left, type = expression(n.receiver, env)
     if args.empty?
+      if type == "Int"
+        case n.name
+        when :abs then return ["(let value := #{left}; if value < 0 then -value else value)", "Int"]
+        when :zero? then return ["(#{left} == 0)", "Bool"]
+        when :positive? then return ["(decide (#{left} > 0))", "Bool"]
+        when :negative? then return ["(decide (#{left} < 0))", "Bool"]
+        end
+      end
       return ["(!#{left})", "Bool"] if n.name == :! && type == "Bool"
       return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
     elsif args.size == 1

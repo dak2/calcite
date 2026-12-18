@@ -8,6 +8,10 @@ def check(value, message)
 end
 
 invalid = [
+  "#: (Integer) -> Integer\ndef f(x); [x, false].max; end",
+  "#: (Integer) -> Integer\ndef f(x); [x, 1].min(1); end",
+  "#: (Integer) -> Integer\ndef f(x); [x].min; end",
+  "#: (bool) -> bool\ndef f(x); x.zero?; end",
   "def f(x); x; end",
   "#: (Integer) -> Integer\ndef f(x); x / 2; end",
   "#: (Integer) -> Integer\ndef f(x); x + true; end",
@@ -38,7 +42,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic].each do |fixture|
+  %w[pricing logic integers].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -55,10 +59,14 @@ Dir.mktmpdir do |dir|
     load "#{dest}/out/rules.rb"
     ints = [-(2**100), -5000, -1, 0, 1, 4999, 5000, 5001, 2**100]
     bools = [true, false]
-    cases = if fixture == "pricing"
+    cases = case fixture
+            when "pricing"
               { discounted: ints.product(ints), shipping: ints.product(bools),
                 checkout: ints.product(ints, bools) }
-            else
+            when "integers"
+              { net: ints.product(ints), cap: ints.product(ints), distance: ints.product,
+                sign: ints.product }
+            when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
     cases.each do |name, rows|
