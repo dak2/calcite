@@ -175,9 +175,39 @@ class Calcite
       fail_at(n, "both branches required") unless n.statements && alt && alt.statements
       other = alt.is_a?(Prism::ElseNode) ? branch_body(alt.statements, env, tail) : expression(alt, env, tail: tail)
       branch(n, branch_body(n.statements, env, tail), other, env)
+    when Prism::CaseNode then case_expression(n, env, tail)
     when Prism::CallNode then call(n, env)
     else fail_at(n, "unsupported #{n.type}")
     end
+  end
+
+  def case_expression(n, env, tail)
+    subject, type = expression(n.predicate, env) if n.predicate
+    fail_at(n, "case requires a nonempty else") unless n.else_clause&.statements
+    code, result = branch_body(n.else_clause.statements, env, tail)
+    # Fold from the last clause so the first matching when wins.
+    n.conditions.reverse_each do |clause|
+      fail_at(clause, "empty when branch") unless clause.statements
+      body, actual = branch_body(clause.statements, env, tail)
+      fail_at(clause, "case branch types differ") unless actual == result
+      tests = clause.conditions.map { |item| case_test(item, env, type) }
+      code = "(if (#{tests.join(' || ')}) then #{body} else #{code})"
+    end
+    code = "(let caseValue := #{subject}; #{code})" if subject
+    [code, result]
+  end
+
+  def case_test(item, env, type)
+    return expect(item, env, "Bool") unless type
+    return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Prism::RangeNode)
+
+    unless type == "Int" && item.left && item.right
+      fail_at(item, "expected a bounded integer range")
+    end
+    low = expect(item.left, env, "Int")
+    high = expect(item.right, env, "Int")
+    op = item.exclude_end? ? "<" : "<="
+    "((decide (#{low} <= caseValue)) && (decide (caseValue #{op} #{high})))"
   end
 
   def branch_body(stmts, env, tail)
