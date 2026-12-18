@@ -83,6 +83,7 @@ Weakening a theorem, using `sorry`, or introducing an axiom changes what you can
 - **Methods** — Top-level `snake_case` methods with required positional arguments. Calls to previously defined methods must omit the receiver.
 - **Types** — Ruby `Integer` maps to Lean `Int`, and `bool` maps to `Bool`. Integer literals, `true`, and `false` are supported.
 - **Operators** — Addition, subtraction, multiplication, unary minus, integer comparisons, equality and inequality between values of the same type, and Boolean logic.
+- **Integer helpers** — `x.abs`, `x.zero?`, `x.positive?`, `x.negative?`, `[x, y].min`, and `[x, y].max`. The last two require exactly two integer expressions in a literal array. See [the examples](examples/integers.rb).
 - **Control flow** — Local assignments, a final expression or `return`, early returns guarded by `if` or `unless`, ternary expressions, and `if/elsif/else` or `unless/else` with one expression per branch.
 
 Conditions must be Boolean. Calcite rejects integers used as truthy values. Classes, dynamic dispatch, recursion, arrays, strings, `nil`, I/O, exceptions, loops, division, and remainder are currently unsupported. To use Calcite with an existing application, extract the computation into a standalone method.
@@ -101,4 +102,4 @@ With the toolchain above on your `PATH`, run the test suite from the repository 
 ruby test/run.rb
 ```
 
-The suite translates both examples, checks eight theorems with Lean, and compares the original and regenerated Ruby across 288 cases. These include negative values, integers wider than 100 bits, and prices around the free-shipping threshold. It also checks that Calcite rejects unsupported inputs and stops before generating Ruby when a contract is false.
+The suite translates the example files, checks their theorems with Lean, and compares the original and regenerated Ruby across a range of inputs. These include negative values, integers wider than 100 bits, and prices around the free-shipping threshold. It also checks that Calcite rejects unsupported inputs and stops before generating Ruby when a contract is false.
