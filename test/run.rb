@@ -72,6 +72,17 @@ invalid = [
   "#: (Integer) -> Integer\ndef f(x); x ? 1 : 0; end",
   "#: (Integer) -> Integer\ndef f(x); puts x; x; end",
   "#: (Integer) -> Integer\ndef f(x); f(x); end",
+  "def f(n); i = 0; while i < n; i += 1; end; end",
+  "def f(n); i = 0; begin; i += 1; end while i < n; i; end",
+  "def f(n); i = 0; while i < n; j = 1; i += 1; end; i; end",
+  "def f(n); i = 0; while i < n; i += 1; i += 1; end; i; end",
+  "def f(n); i = 0; while i < n; i -= 1; end; i; end",
+  "def f(n); i = 0; while i != n; i += 1; end; i; end",
+  "def f(n); i = 0; while i < n; n += 1; i += 1; end; i; end",
+  "def f(n); i = 0; k = 1; while i < k; k += 1; i += 1; end; i; end",
+  "def f(n); i = 0; while true; i += 1; end; i; end",
+  "def f(n); return 0 if n <= 0; i = 0; t = 0; while i < n; t += f(n - 1); i += 1; end; t; end",
+  "def f(n); i = 0; until i >= n; i += 1; end; i; end",
   "def f(x); x <= 0 ? 0 : f(x + 1); end",
   "def f(x); x <= 0 ? true : f(x - 1) + 1; end",
   "def f(x, y); y <= 0 ? x : f(y, x - 1); end",
@@ -127,7 +138,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -184,6 +195,11 @@ Dir.mktmpdir do |dir|
               small = (-3..12).to_a
               { factorial: small.product, sum_to: small.product, even_steps?: small.product,
                 power: [-2, 0, 3, 10].product(small) }
+            when "loops"
+              small = (-3..12).to_a
+              { triangle: small.product, countdown_product: small.product,
+                stride_sum: small.product, doubled_total: small.product(small).map { |a, _| [a % 8] }.uniq,
+                doubled_total_loop1: small.product, first_steps: small.product, grouped_steps: small.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
