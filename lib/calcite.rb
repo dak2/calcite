@@ -10,8 +10,15 @@ class Calcite
     parsed = parse(source)
     @comments = parsed.comments.to_h { |c| [c.location.start_line, c.location.slice.strip] }
     @pending = {}
-    parsed.value.statements.body.each do |node|
-      fail_at(node, "expected a top-level method") unless node.is_a?(Prism::DefNode) && !node.receiver
+    @constants = {}
+    methods = method_nodes(parsed.value.statements.body)
+    methods.each do |node|
+      fail_at(node, "expected a method definition") unless node.is_a?(Prism::DefNode)
+      if @module_body
+        fail_at(node, "expected def self.method") unless node.receiver.is_a?(Prism::SelfNode)
+      elsif node.receiver
+        fail_at(node, "expected a top-level method")
+      end
       unless node.name.match?(/\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\??\z/) && !@pending.key?(node.name)
         fail_at(node, "expected unique snake_case name")
       end
@@ -63,6 +70,23 @@ class Calcite
   end
 
   private
+
+  def method_nodes(nodes)
+    mod = nodes.first
+    return nodes unless nodes.size == 1 && mod.is_a?(Prism::ModuleNode)
+    unless mod.constant_path.is_a?(Prism::ConstantReadNode) && mod.body.is_a?(Prism::StatementsNode)
+      fail_at(mod, "expected one named module with a method body")
+    end
+
+    @module_body = true
+    constants, methods = mod.body.body.partition { |n| n.is_a?(Prism::ConstantWriteNode) }
+    constants.each do |node|
+      fail_at(node, "duplicate constant") if @constants.key?(node.name)
+      fail_at(node, "expected integer constant") unless node.value.is_a?(Prism::IntegerNode)
+      @constants[node.name] = expression(node.value, {})
+    end
+    methods
+  end
 
   def parse(src, **opts)
     parsed = Prism.parse(src, **opts)
@@ -171,6 +195,8 @@ class Calcite
 
   def expression(n, env, tail: false)
     case n
+    when Prism::ConstantReadNode
+      @constants.fetch(n.name) { fail_at(n, "unknown constant #{n.name}") }
     when Prism::StringNode
       text = n.unescaped
       unless text.ascii_only? || (text.encoding == Encoding::UTF_8 && text.valid_encoding?)
@@ -290,7 +316,7 @@ class Calcite
       end
       return array_block(n, env)
     end
-    unless n.receiver
+    if !n.receiver || (@module_body && n.receiver.is_a?(Prism::SelfNode))
       f = compile_method(n.name)
       fail_at(n, "unknown or recursive method: #{n.name}") unless f
       fail_at(n, "wrong arity: #{n.name}") unless args.size == f.env.size
