@@ -1,4 +1,5 @@
 require "prism"
+require "set"
 require_relative "calcite/inference"
 require_relative "calcite/comparison"
 require_relative "calcite/signatures"
@@ -17,6 +18,7 @@ class Calcite
     @functions = {}
     @helpers = Hash.new { |h, k| h[k] = [] }
     @loops = Hash.new(0)
+    @nonzero = Set.new
     parsed = Prism.parse(source)
     error = parsed.errors.first
     fail_at(error, error.message) if error
@@ -130,8 +132,10 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Prism::StatementsNode)
     calls = self_calls(n.body, n.name)
-    previous = [@current, @self_function]
+    previous = [@current, @self_function, @nonzero]
     @current = n.name
+    # Not the caller's guards: the callee's locals are unrelated names.
+    @nonzero = Set.new
     if calls.empty?
       code, actual = sequence(n.body.body, env)
       result ||= actual
@@ -139,7 +143,7 @@ class Calcite
     else
       code, result = recursive_body(n, env, result)
     end
-    @current, @self_function = previous
+    @current, @self_function, @nonzero = previous
     measure = termination(n, env, calls) if !calls.empty? && !@constraints
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
   end
@@ -192,14 +196,14 @@ class Calcite
     if n.is_a?(Prism::WhileNode)
       fail_at(n, "expected a result after the loop") if rest.empty?
       call, names = loop_call(n, env)
-      body, result = sequence(rest, env, allow_return: allow_return)
+      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return) }
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(', ')})"
       return ["(match #{call} with | #{pattern} => #{body})", result]
     end
     if n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
       return [value, type] if rest.empty?
-      body, result = sequence(rest, env.merge(n.name => type), allow_return: allow_return)
+      body, result = forgetting([n.name]) { sequence(rest, env.merge(n.name => type), allow_return: allow_return) }
       return ["(let #{local(n.name)} := #{value}; #{body})", result]
     end
     if n.is_a?(Prism::ReturnNode)
@@ -210,7 +214,11 @@ class Calcite
     unless rest.empty?
       if allow_return && conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
          n.statements.body.first.is_a?(Prism::ReturnNode)
-        return branch(n, sequence(n.statements.body, env), sequence(rest, env), env)
+        # The guard is `return x if c`: the statements run when c holds, the rest when it fails.
+        holds = !n.is_a?(Prism::UnlessNode)
+        yes = assuming(n.predicate, holds) { sequence(n.statements.body, env) }
+        no = assuming(n.predicate, !holds) { sequence(rest, env) }
+        return branch(n, yes, no, env)
       end
       fail_at(n, "only assignments and return guards may precede the result")
     end
@@ -234,6 +242,13 @@ class Calcite
     fail_at(n, "unsupported do-while loop") if n.begin_modifier?
     stmts = n.statements&.body || []
     fail_at(n, "expected a loop body") if stmts.empty?
+    assigned = stmts.filter_map do |s|
+      s.name if s.is_a?(Prism::LocalVariableWriteNode) || s.is_a?(Prism::LocalVariableOperatorWriteNode)
+    end
+    return forgetting(assigned) { loop_call_body(n, env, stmts) }
+  end
+
+  def loop_call_body(n, env, stmts)
     test = expect(n.predicate, env, "Bool")
     updates = {}
     # Not mutual recursion: the helper would need the host, which comes after it.
@@ -341,12 +356,18 @@ class Calcite
       expression(n.body.body.first, env)
     when Prism::AndNode, Prism::OrNode
       op = n.is_a?(Prism::AndNode) ? "&&" : "||"
-      ["(#{expect(n.left, env, 'Bool')} #{op} #{expect(n.right, env, 'Bool')})", "Bool"]
+      left = expect(n.left, env, "Bool")
+      right = assuming(n.left, n.is_a?(Prism::AndNode)) { expect(n.right, env, "Bool") }
+      ["(#{left} #{op} #{right})", "Bool"]
     when Prism::IfNode, Prism::UnlessNode
       alt = alternative(n)
       fail_at(n, "both branches required") unless n.statements && alt && alt.statements
-      other = alt.is_a?(Prism::ElseNode) ? branch_body(alt.statements, env, tail) : expression(alt, env, tail: tail)
-      branch(n, branch_body(n.statements, env, tail), other, env)
+      holds = !n.is_a?(Prism::UnlessNode)
+      other = assuming(n.predicate, !holds) do
+        alt.is_a?(Prism::ElseNode) ? branch_body(alt.statements, env, tail) : expression(alt, env, tail: tail)
+      end
+      yes = assuming(n.predicate, holds) { branch_body(n.statements, env, tail) }
+      branch(n, yes, other, env)
     when Prism::CaseNode then case_expression(n, env, tail)
     when Prism::CallNode then call(n, env)
     else fail_at(n, "unsupported #{n.type}")
@@ -413,22 +434,87 @@ class Calcite
       fail_at(block, "expected a single block expression")
     end
     op, expected, result = ARRAY_BLOCKS.fetch(n.name)
-    body = expect(block.body.body.first, env.merge(param.name => "Int"), expected)
+    # The parameter shadows a local, so a guard on that local says nothing about it.
+    body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
     ["(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))", result]
   end
 
-  def division(n, left, divisor)
+  def division(n, left, divisor, env)
+    op = n.name == :div ? "/" : n.name.to_s
+    if divisor.is_a?(Prism::LocalVariableReadNode) && @nonzero.include?(divisor.name) && env[divisor.name] == "Int"
+      # Not x / y alone: Lean's division is Euclidean. A negative divisor needs both signs flipped.
+      y = local(divisor.name)
+      flipped = "((-#{left}) #{op} (-#{y}))"
+      flipped = "(-#{flipped})" if op == "%"
+      return ["(if (#{y} > 0) then (#{left} #{op} #{y}) else #{flipped})", "Int"]
+    end
     unless divisor.is_a?(Prism::IntegerNode) && !divisor.value.zero?
-      fail_at(divisor, "expected a nonzero integer literal divisor")
+      fail_at(divisor, "expected a nonzero integer literal, or a variable a guard has shown to be nonzero")
     end
     # Ruby rounds down. Lean's Euclidean division agrees for a positive divisor.
     # Negate both operands for a negative divisor, then restore the remainder sign.
     negative = divisor.value.negative?
-    op = n.name == :div ? "/" : n.name.to_s
     numerator = negative ? "(-#{left})" : left
     result = "(#{numerator} #{op} (#{divisor.value.abs} : Int))"
     result = "(-#{result})" if negative && op == "%"
     [result, "Int"]
+  end
+
+  # Facts are only names a guard proved nonzero, so Ruby cannot raise ZeroDivisionError.
+  # Not path-sensitive beyond this: any assignment to the name forgets the fact.
+  def assuming(condition, truth)
+    saved = @nonzero
+    @nonzero = saved | nonzero_names(condition, truth)
+    yield
+  ensure
+    @nonzero = saved
+  end
+
+  def forgetting(names)
+    saved = @nonzero
+    @nonzero = saved - names
+    yield
+  ensure
+    @nonzero = saved
+  end
+
+  NEGATED = { :> => :<=, :>= => :<, :< => :>=, :<= => :>, :== => :!=, :!= => :== }.freeze
+
+  def nonzero_names(c, truth)
+    case c
+    when Prism::ParenthesesNode
+      body = c.body
+      body.is_a?(Prism::StatementsNode) && body.body.one? ? nonzero_names(body.body.first, truth) : Set.new
+    when Prism::AndNode then truth ? nonzero_names(c.left, true) | nonzero_names(c.right, true) : Set.new
+    when Prism::OrNode then truth ? Set.new : nonzero_names(c.left, false) | nonzero_names(c.right, false)
+    when Prism::CallNode then call_facts(c, truth)
+    else Set.new
+    end
+  end
+
+  def call_facts(c, truth)
+    return nonzero_names(c.receiver, !truth) if c.name == :! && c.receiver
+    var = c.receiver
+    return Set.new unless var.is_a?(Prism::LocalVariableReadNode)
+    args = c.arguments&.arguments || []
+    op, k = case c.name
+            when :zero? then [:==, 0]
+            when :positive? then [:>, 0]
+            when :negative? then [:<, 0]
+            when :>, :>=, :<, :<=, :==, :!=
+              [c.name, args.first.value] if args.one? && args.first.is_a?(Prism::IntegerNode)
+            end
+    return Set.new unless op
+    op = NEGATED.fetch(op) unless truth
+    excludes_zero = case op
+                    when :> then k >= 0
+                    when :>= then k >= 1
+                    when :< then k <= 0
+                    when :<= then k <= -1
+                    when :== then k != 0
+                    when :!= then k == 0
+                    end
+    excludes_zero ? Set[var.name] : Set.new
   end
 
   def call(n, env)
@@ -498,7 +584,7 @@ class Calcite
       return ["(!#{left})", "Bool"] if n.name == :! && type == "Bool"
       return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
     elsif args.size == 1
-      return division(n, left, args.first) if type == "Int" && %i[/ div %].include?(n.name)
+      return division(n, left, args.first, env) if type == "Int" && %i[/ div %].include?(n.name)
       right = expect(args.first, env, type)
       op = n.name.to_s
       return ["(#{left} #{op} #{right})", "Bool"] if %w[== !=].include?(op)
