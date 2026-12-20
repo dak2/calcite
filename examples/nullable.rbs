@@ -1,0 +1,4 @@
+class Object
+  def unwrap_or: (Integer?, Integer) -> Integer
+  def absent?: (Integer?) -> bool
+end

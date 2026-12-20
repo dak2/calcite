@@ -60,6 +60,7 @@ class Calcite
     class IntegerNode < Node; end
     class StringNode < Node; end
     class ArrayNode < Node; end
+    class NilNode < Node; end
     class TrueNode < Node; end
     class FalseNode < Node; end
     class RequiredParameterNode < Node; end
@@ -92,6 +93,7 @@ class Calcite
       when "IntegerNode" then IntegerNode.new(type, line, column, fields)
       when "StringNode" then StringNode.new(type, line, column, fields)
       when "ArrayNode" then ArrayNode.new(type, line, column, fields)
+      when "NilNode" then NilNode.new(type, line, column, fields)
       when "TrueNode" then TrueNode.new(type, line, column, fields)
       when "FalseNode" then FalseNode.new(type, line, column, fields)
       when "RequiredParameterNode" then RequiredParameterNode.new(type, line, column, fields)

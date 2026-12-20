@@ -68,7 +68,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -141,6 +141,12 @@ Dir.mktmpdir do |dir|
                 smallest: lists.product, largest_or: lists.product(ints), distinct_count: lists.product,
                 ascending: lists.product, distinct: lists.product, zeroth: lists.product,
                 lookup: lists.product(idx), first_distinct: lists.product }
+            when "nullable"
+              { cheapest: lists.product, newest: lists.product, head_or: lists.product(ints),
+                positive_or_nil: ints.product, label: lists.product, unwrap_or: ([nil] + ints).product(ints),
+                same_head?: lists.product(lists), missing?: lists.product, absent?: ([nil] + ints).product,
+                increment: lists.product, share: lists.product, rank: [1, 2, 3, -1].product,
+                first_zero?: lists.product, last_index: lists.product((-1..4).to_a) }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
