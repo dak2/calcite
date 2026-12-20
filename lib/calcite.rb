@@ -527,6 +527,17 @@ class Calcite
     ["(List.getD #{left} (#{expect(index, env, "Int")}).toNat 0)", "Int"]
   end
 
+  # Not a runtime check: Ruby raises ArgumentError for a negative count, and
+  # toNat would clamp it to 0. A guard must rule that out. Not an upper bound for
+  # locals: Ruby also raises RangeError from 2**63, and no guard here proves less.
+  def list_count(arg, env)
+    return arg.value.to_s if arg.is_a?(Ast::IntegerNode) && arg.value >= 0 && arg.value < 2**63
+    unless arg.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonnegative, arg.name])
+      fail_at(arg, "expected a count proved nonnegative by a guard")
+    end
+    "(#{expect(arg, env, "Int")}).toNat"
+  end
+
   def proved_nonempty?(list)
     # sort, uniq, and reverse keep a list nonempty.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
@@ -705,6 +716,8 @@ class Calcite
         return ["(List.mergeSort #{left} (fun a b => decide (a <= b)))", type] if args.empty?
       when :uniq
         return ["(List.eraseDups #{left})", type] if args.empty?
+      when :take, :drop
+        return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
       when :first, :last
         return list_end(n, left) if args.empty?
       when :[]

@@ -43,3 +43,16 @@ end
 def first_distinct(xs)
   xs.empty? ? 0 : xs.uniq.reverse.first
 end
+
+def head_two(xs)
+  xs.take(2)
+end
+
+def top(xs, n)
+  n >= 0 ? xs.sort.reverse.take(n) : []
+end
+
+def skip_total(xs, n)
+  return 0 if n < 0
+  xs.drop(n).sum
+end
