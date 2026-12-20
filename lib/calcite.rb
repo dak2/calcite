@@ -445,7 +445,9 @@ class Calcite
     map: ["map", "Int", "List Int"],
     select: ["filter", "Bool", "List Int"],
     all?: ["all", "Bool", "Bool"],
-    any?: ["any", "Bool", "Bool"]
+    any?: ["any", "Bool", "Bool"],
+    find: ["find?", "Bool", OPTION],
+    detect: ["find?", "Bool", OPTION]
   }.freeze
 
   def array_block(n, env)
