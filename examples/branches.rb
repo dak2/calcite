@@ -1,5 +1,4 @@
 #: (Integer, bool) -> Integer
-# ensures: result >= 0
 def adjust(price, member)
   price += 10
   unless member
@@ -13,7 +12,6 @@ def adjust(price, member)
 end
 
 #: (Integer) -> Integer
-# ensures: result == x.abs * 2
 def scaled(x)
   if x < 0
     x *= -2

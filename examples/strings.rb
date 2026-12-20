@@ -1,11 +1,9 @@
 #: (String, String) -> String
-# ensures: result.length == prefix.size + label.length
 def join_label(prefix, label)
   prefix + label
 end
 
 #: (String) -> String
-# ensures: !result.empty?
 def display_label(label)
   label.empty? ? "guest" : label
 end

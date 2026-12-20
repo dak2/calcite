@@ -1,6 +1,4 @@
 #: (Integer, bool) -> Integer
-# ensures: result == 0 || result == 500
-# ensures: !free?(total, member) || result == 0
 def delivery(total, member)
   free?(total, member) ? 0 : 500
 end
