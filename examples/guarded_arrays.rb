@@ -1,0 +1,45 @@
+def element(xs, i)
+  return 0 if i < 0 || i >= xs.size
+  xs[i]
+end
+
+def head_or(xs, fallback)
+  xs.empty? ? fallback : xs.first
+end
+
+def last_or_zero(xs)
+  xs.size > 0 ? xs.last : 0
+end
+
+def smallest(xs)
+  return 0 if xs.empty?
+  xs.sort.first
+end
+
+def largest_or(xs, fallback)
+  xs.any? ? xs.sort.last : fallback
+end
+
+def distinct_count(xs)
+  xs.uniq.size
+end
+
+def ascending(xs)
+  xs.sort
+end
+
+def distinct(xs)
+  xs.uniq
+end
+
+def zeroth(xs)
+  xs.any? ? xs[0] : 0
+end
+
+def lookup(xs, i)
+  xs.size > i && i > -1 ? xs[i] : 0
+end
+
+def first_distinct(xs)
+  xs.empty? ? 0 : xs.uniq.reverse.first
+end
