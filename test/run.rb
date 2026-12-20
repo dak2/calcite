@@ -8,6 +8,8 @@ def check(value, message)
 end
 
 invalid = [
+  "#: (Integer) -> Integer\ndef f(x); g(x); end\n#: (Integer) -> Integer\ndef g(x); f(x); end",
+  "#: (Integer) -> bool\ndef f?(x); true; end\n#: (Integer) -> bool\ndef f?(x); false; end",
   "#: (String) -> String\ndef f(x); x + 3; end",
   "#: (String) -> String\ndef f(x); x << x; end",
   "#: (String) -> String\ndef f(x); \"hello \#{x}\"; end",
@@ -69,7 +71,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic integers branches cases arrays blocks division strings].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -113,6 +115,8 @@ Dir.mktmpdir do |dir|
               pairs = texts.product(texts)
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
                 contains_text: pairs, quote: texts.product, characters: texts.product }
+            when "helpers"
+              { delivery: ints.product(bools), free?: ints.product(bools), qualified?: ints.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
