@@ -40,3 +40,7 @@ def scaled_sum(xs, d)
   return 0 if d.zero?
   xs.reduce(6 / d) { |d, x| d + x } + 6 / d
 end
+
+def qualifying(xs, floor)
+  xs.count { |x| x >= floor }
+end

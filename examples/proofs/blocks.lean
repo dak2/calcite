@@ -22,3 +22,6 @@ theorem empty_accumulate (seed : Int) : accumulate [] seed = seed := by
 
 theorem accumulate_order : accumulate [1, 2, 3] 4 = 4123 := by
   decide
+
+theorem empty_qualifying (f : Int) : qualifying [] f = 0 := by
+  simp [qualifying]

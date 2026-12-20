@@ -446,6 +446,7 @@ class Calcite
     select: ["filter", "Bool", "List Int"],
     all?: ["all", "Bool", "Bool"],
     any?: ["any", "Bool", "Bool"],
+    count: ["filter", "Bool", "Int"],
     find: ["find?", "Bool", OPTION],
     detect: ["find?", "Bool", OPTION]
   }.freeze
@@ -469,7 +470,10 @@ class Calcite
     op, expected, result = ARRAY_BLOCKS.fetch(n.name)
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
-    ["(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))", result]
+    term = "(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))"
+    # Not List.countP: Lydite's pinned fixtures cover filter and length.
+    term = "(Int.ofNat (List.length #{term}))" if n.name == :count
+    [term, result]
   end
 
   # Not reduce without an initial value: an empty array gives nil there. Not symbols: blocks only.
