@@ -9,7 +9,9 @@ class Calcite
 
   class Error < StandardError; end
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int" }.freeze
-  Function = Data.define(:name, :env, :type, :body)
+  # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
+  DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))"
+  Function = Data.define(:name, :env, :type, :body, :termination)
 
   def initialize(source, rbs: nil)
     @functions = {}
@@ -50,7 +52,8 @@ class Calcite
 
   def definitions
     defs = @functions.values.map do |f|
-      "def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}"
+      measure = f.termination && "\ntermination_by #{f.termination}\ndecreasing_by #{DECREASING}"
+      "def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}#{measure}"
     end
     "namespace #{namespace}\n\n#{defs.join("\n\n")}\n\nend #{namespace}\n"
   end
@@ -102,8 +105,8 @@ class Calcite
     [types, TYPES.fetch(match[2])]
   end
 
-  # Emit each callee before its callers. A recursive edge finds neither a
-  # pending nor a finished definition, so cycles cannot generate recursive Lean.
+  # Emit each callee before its callers. Only a method's own name resolves to
+  # itself (see @current), so mutual recursion still finds no definition.
   def compile_method(name)
     return @functions[name] if @functions.key?(name)
     n = @pending.delete(name)
@@ -120,10 +123,62 @@ class Calcite
     env = args.map(&:name).zip(types).to_h
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Prism::StatementsNode)
-    code, actual = sequence(n.body.body, env)
-    result ||= actual
-    equal_types(n, result, actual)
-    @functions[n.name] = Function.new(n.name, env, result, code)
+    calls = self_calls(n.body, n.name)
+    previous = [@current, @self_function]
+    @current = n.name
+    if calls.empty?
+      code, actual = sequence(n.body.body, env)
+      result ||= actual
+      equal_types(n, result, actual)
+    else
+      code, result = recursive_body(n, env, result)
+    end
+    @current, @self_function = previous
+    measure = termination(n, env, calls) if !calls.empty? && !@constraints
+    @functions[n.name] = Function.new(n.name, env, result, code, measure)
+  end
+
+  # A recursive call needs its result type before the body is known. Try each
+  # type and keep the only one the body agrees with.
+  def recursive_body(n, env, result)
+    # Not a guess in inference mode: a shared variable that constraints narrow.
+    candidates = result ? [result] : @constraints ? [TYPES.values.dup] : TYPES.values
+    found = candidates.filter_map do |type|
+      @self_function = Function.new(n.name, env, type, nil, nil)
+      code, actual = sequence(n.body.body, env)
+      equal_types(n, type, actual)
+      [code, type]
+    rescue Error
+      raise if candidates.one?
+    end
+    fail_at(n, "ambiguous result type for recursive #{n.name}. Supply a signature") unless found.one?
+    found.first
+  end
+
+  def self_calls(node, name, found = [])
+    if node.is_a?(Prism::CallNode) && node.name == name &&
+       (!node.receiver || (@module_name && node.receiver.is_a?(Prism::SelfNode)))
+      found << node
+    end
+    node.compact_child_nodes.each { |child| self_calls(child, name, found) }
+    found
+  end
+
+  # Not a search over measures: one integer argument must shrink by a positive
+  # literal in every recursive call. Lean still checks the proof.
+  def termination(n, env, calls)
+    names = env.keys
+    index = names.each_index.find do |i|
+      env.values[i] == "Int" && calls.all? { |c| shrinks?(c.arguments&.arguments&.[](i), names[i]) }
+    end
+    fail_at(n, "cannot infer termination for #{n.name}: no integer argument shrinks by a literal in every recursive call") unless index
+    "#{local(names[index])}.toNat"
+  end
+
+  def shrinks?(arg, name)
+    return false unless arg.is_a?(Prism::CallNode) && arg.name == :- && arg.receiver.is_a?(Prism::LocalVariableReadNode)
+    amount = arg.arguments&.arguments
+    arg.receiver.name == name && amount&.size == 1 && amount.first.is_a?(Prism::IntegerNode) && amount.first.value.positive?
   end
 
   def sequence(nodes, env, allow_return: true)
@@ -299,7 +354,7 @@ class Calcite
       return array_block(n, env)
     end
     if !n.receiver || (@module_name && n.receiver.is_a?(Prism::SelfNode))
-      f = compile_method(n.name)
+      f = n.name == @current ? @self_function : compile_method(n.name)
       fail_at(n, "unknown or recursive method: #{n.name}") unless f
       fail_at(n, "wrong arity: #{n.name}") unless args.size == f.env.size
       values = args.zip(f.env.values).map { |a, t| expect(a, env, t) }
