@@ -15,6 +15,8 @@ class Calcite
 
   def initialize(source, rbs: nil)
     @functions = {}
+    @helpers = Hash.new { |h, k| h[k] = [] }
+    @loops = Hash.new(0)
     parsed = Prism.parse(source)
     error = parsed.errors.first
     fail_at(error, error.message) if error
@@ -51,9 +53,13 @@ class Calcite
   def namespace = "Rules"
 
   def definitions
-    defs = @functions.values.map do |f|
+    # Each helper goes right before its host, so the helpers' callees come first.
+    ordered = @functions.values.flat_map { |f| [*@helpers[f.name].map { |h| [h, true] }, [f, false]] }
+    defs = ordered.map do |f, helper|
+      # Not a lint fix per loop: a helper takes every local, so some go unused.
+      quiet = helper ? "set_option linter.unusedVariables false in\n" : ""
       measure = f.termination && "\ntermination_by #{f.termination}\ndecreasing_by #{DECREASING}"
-      "def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}#{measure}"
+      "#{quiet}def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}#{measure}"
     end
     "namespace #{namespace}\n\n#{defs.join("\n\n")}\n\nend #{namespace}\n"
   end
@@ -183,17 +189,15 @@ class Calcite
 
   def sequence(nodes, env, allow_return: true)
     n, *rest = nodes
+    if n.is_a?(Prism::WhileNode)
+      fail_at(n, "expected a result after the loop") if rest.empty?
+      call, names = loop_call(n, env)
+      body, result = sequence(rest, env, allow_return: allow_return)
+      pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(', ')})"
+      return ["(match #{call} with | #{pattern} => #{body})", result]
+    end
     if n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableOperatorWriteNode)
-      value, type = expression(n.value, env)
-      if n.is_a?(Prism::LocalVariableOperatorWriteNode)
-        op = n.binary_operator
-        unless env.key?(n.name) && %i[+ - *].include?(op)
-          fail_at(n, "expected +=, -= or *= on integers")
-        end
-        equal_types(n, env[n.name], "Int")
-        equal_types(n, type, "Int")
-        value = "(#{local(n.name)} #{op} #{value})"
-      end
+      value, type = write_value(n, env)
       return [value, type] if rest.empty?
       body, result = sequence(rest, env.merge(n.name => type), allow_return: allow_return)
       return ["(let #{local(n.name)} := #{value}; #{body})", result]
@@ -211,6 +215,89 @@ class Calcite
       fail_at(n, "only assignments and return guards may precede the result")
     end
     expression(n, env, tail: true)
+  end
+
+  def write_value(n, env)
+    value, type = expression(n.value, env)
+    return [value, type] unless n.is_a?(Prism::LocalVariableOperatorWriteNode)
+    op = n.binary_operator
+    fail_at(n, "expected +=, -= or *= on integers") unless env.key?(n.name) && %i[+ - *].include?(op)
+    equal_types(n, env[n.name], "Int")
+    equal_types(n, type, "Int")
+    ["(#{local(n.name)} #{op} #{value})", type]
+  end
+
+  # A loop becomes a tail-recursive helper over every local in scope. It returns
+  # the variables the body assigns. Not a mutable-state encoding: Lean sees only
+  # a pure function, so proofs about the loop are ordinary recursion proofs.
+  def loop_call(n, env)
+    fail_at(n, "unsupported do-while loop") if n.begin_modifier?
+    stmts = n.statements&.body || []
+    fail_at(n, "expected a loop body") if stmts.empty?
+    test = expect(n.predicate, env, "Bool")
+    updates = {}
+    # Not mutual recursion: the helper would need the host, which comes after it.
+    fail_at(n, "unsupported recursive call inside a loop") unless self_calls(n, @current).empty?
+    steps = stmts.map do |s|
+      unless (s.is_a?(Prism::LocalVariableWriteNode) || s.is_a?(Prism::LocalVariableOperatorWriteNode)) && env.key?(s.name)
+        fail_at(s, "expected an assignment to an existing local")
+      end
+      value, type = write_value(s, env)
+      equal_types(s, env[s.name], type)
+      (updates[s.name] ||= []) << s
+      "let #{local(s.name)} := #{value};"
+    end
+    names = updates.keys
+    args = env.keys.map { |k| local(k) }.join(" ")
+    call = "(#{namespace}.«__LOOP__» #{args})"
+    return [call, names] if @constraints
+
+    # Not _loopN: that is a valid user method name, and `__` is rejected for users.
+    helper = "#{@current}__loop#{@loops[@current] += 1}"
+    measure = loop_measure(n, env, updates)
+    state = names.map { |name| local(name) }.join(", ")
+    state = "(#{state})" unless names.one?
+    type = names.map { |name| env[name] }.join(" × ")
+    again = "(#{namespace}.«#{helper}» #{args})"
+    code = "(if #{test} then (#{steps.join(' ')} #{again}) else #{state})"
+    @helpers[@current] << Function.new(helper, env, type, code, measure)
+    [call.sub("__LOOP__", helper), names]
+  end
+
+  # One conjunct must compare a variable that moves by a literal toward a fixed
+  # bound. Not a search: Lean still checks the proof.
+  def loop_measure(n, env, updates)
+    conjuncts(n.predicate).each do |c|
+      next unless c.is_a?(Prism::CallNode) && %i[< <= > >=].include?(c.name) && c.arguments&.arguments&.size == 1
+      var = c.receiver
+      next unless var.is_a?(Prism::LocalVariableReadNode) && updates[var.name]&.one? && env[var.name] == "Int"
+      step = updates[var.name].first
+      next unless step.is_a?(Prism::LocalVariableOperatorWriteNode) && step.value.is_a?(Prism::IntegerNode) && step.value.value.positive?
+      up = c.name.start_with?("<")
+      next unless step.binary_operator == (up ? :+ : :-)
+      bound = c.arguments.arguments.first
+      next if reads?(bound, updates.keys)
+      limit = expect(bound, env, "Int")
+      gap = up ? "#{limit} - #{local(var.name)}" : "#{local(var.name)} - #{limit}"
+      gap += " + 1" if c.name.end_with?("=")
+      return "(#{gap}).toNat"
+    end
+    fail_at(n, "cannot infer termination for loop: no variable moves by a literal toward a fixed bound")
+  end
+
+  def conjuncts(node)
+    case node
+    when Prism::AndNode then conjuncts(node.left) + conjuncts(node.right)
+    when Prism::ParenthesesNode
+      body = node.body
+      body.is_a?(Prism::StatementsNode) && body.body.one? ? conjuncts(body.body.first) : [node]
+    else [node]
+    end
+  end
+
+  def reads?(node, names)
+    (node.is_a?(Prism::LocalVariableReadNode) && names.include?(node.name)) ||
+      node.compact_child_nodes.any? { |child| reads?(child, names) }
   end
 
   def conditional?(n) = n.is_a?(Prism::IfNode) || n.is_a?(Prism::UnlessNode)
