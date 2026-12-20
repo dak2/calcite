@@ -72,6 +72,10 @@ invalid = [
   "#: (Integer) -> Integer\ndef f(x); x ? 1 : 0; end",
   "#: (Integer) -> Integer\ndef f(x); puts x; x; end",
   "#: (Integer) -> Integer\ndef f(x); f(x); end",
+  "def f(x); x <= 0 ? 0 : f(x + 1); end",
+  "def f(x); x <= 0 ? true : f(x - 1) + 1; end",
+  "def f(x, y); y <= 0 ? x : f(y, x - 1); end",
+  "def f(x); x <= 0 ? 0 : g(x - 1); end\ndef g(x); x <= 0 ? 0 : f(x - 1); end",
   "#: (Integer) -> Integer\ndef f(x = 0); x; end",
   "#: (Integer) -> Integer\ndef f(x); x if x > 0; end",
   "#: (Integer) -> Integer\ndef f(x); x + (return 1); end",
@@ -123,7 +127,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -176,6 +180,10 @@ Dir.mktmpdir do |dir|
               modes = %w[pickup express standard]
               carts = lists + [[4999], [4999, 1], [5001], [2500, 2500, -1]]
               { total: carts.product(modes), tax: ints.product, shipping: ints.product(modes) }
+            when "recursion"
+              small = (-3..12).to_a
+              { factorial: small.product, sum_to: small.product, even_steps?: small.product,
+                power: [-2, 0, 3, 10].product(small) }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end

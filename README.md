@@ -126,7 +126,8 @@ Calcite uses Lean's `collectAxioms` to reject declarations in `Proofs.lean` that
 
 ## Supported Ruby
 
-- **Methods** — Top-level `snake_case` methods with required positional arguments. Names may end in `?`. Methods may call each other in any order without a receiver. Recursive cycles are rejected. See [helper examples](examples/helpers.rb).
+- **Methods** — Top-level `snake_case` methods with required positional arguments. Names may end in `?`. Methods may call each other in any order without a receiver. Mutual recursion is rejected. See [helper examples](examples/helpers.rb).
+- **Recursion** — A method may call itself if one integer argument shrinks by a positive literal in every recursive call, such as `fact(n - 1)`. Calcite infers the result type and emits `termination_by`. Lean proves termination, so a guard like `n <= 0` is required. Calcite rejects other shapes. See [recursion examples](examples/recursion.rb).
 - **Modules** — A file may contain one named module with `def self.method` definitions and integer literal constants. Methods can call helpers with or without `self.`. Calcite inlines constants and exports the functions under `Rules`. Nested modules, instance methods, and external constants are unsupported.
 - **Types** — Ruby `Integer` maps to Lean `Int`, and `bool` maps to `Bool`. Integer literals, `true`, and `false` are supported.
 - **Strings** — `String` accepts UTF-8 text, plain literals, `+`, `==`, `!=`, `empty?`, `length`, `size`, and single-argument `start_with?`, `end_with?`, and `include?`. Length counts Unicode code points. Interpolation and mutation are unsupported. See [string examples](examples/strings.rb).
@@ -138,7 +139,7 @@ Calcite uses Lean's `collectAxioms` to reject declarations in `Proofs.lean` that
 - **Control flow** — Local assignments, a final expression or `return`, early returns guarded by `if` or `unless`, ternary expressions, and `if/elsif/else` or `unless/else` with one expression per branch. At the end of a method, branches may contain local assignments before the result. Integer locals support `+=`, `-=`, and `*=`. Nested returns and assignments inside subexpressions are rejected. See [branch examples](examples/branches.rb).
 - **Case expressions** — `case` supports same-type values, bounded integer ranges (`..` and `...`), and comma-separated alternatives. Omit the subject to use Boolean conditions. The first match wins. Every branch, including the required `else`, must return the same type. See [case examples](examples/cases.rb).
 
-Conditions must be Boolean. Calcite rejects integers used as truthy values. Classes, dynamic dispatch, recursion, `nil`, I/O, exceptions, loops, and variable divisors are currently unsupported. To use Calcite with an existing application, extract the computation into a standalone method.
+Conditions must be Boolean. Calcite rejects integers used as truthy values. Classes, dynamic dispatch, mutual recursion, `nil`, I/O, exceptions, loops, and variable divisors are currently unsupported. To use Calcite with an existing application, extract the computation into a standalone method.
 
 ## What the proofs guarantee
 
