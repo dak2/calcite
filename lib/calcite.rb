@@ -8,7 +8,13 @@ class Calcite
   include Signatures
 
   class Error < StandardError; end
-  TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int" }.freeze
+  OPTION = "Option Int".freeze
+  NIL = "Nil".freeze
+  NULLABLE = [OPTION, NIL].freeze
+  TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
+            "Integer?" => OPTION }.freeze
+  # Not OPTION: inference never guesses a nullable type. A signature must say so.
+  DOMAIN = TYPES.values - [OPTION]
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
   DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)
@@ -103,7 +109,7 @@ class Calcite
     comment = @comments[line]
     return unless comment&.start_with?("#:")
     @comments.delete(line)
-    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool|String|Array\[Integer\])\z/.match(comment)
+    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\])\z/.match(comment)
     fail_at(node, "invalid signature") unless match
     args = match[1].strip
     types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
@@ -121,7 +127,7 @@ class Calcite
     types, result = @annotations[name]
     params = n.parameters
     args = params&.requireds || []
-    types ||= @signatures[name] || args.map { TYPES.values }
+    types ||= @signatures[name] || args.map { DOMAIN.dup }
     unless args.size == types.size && (!params || params.children == args) &&
            args.all? { |a| a.is_a?(Ast::RequiredParameterNode) }
       fail_at(n, "expected #{types.size} required positional parameters")
@@ -136,8 +142,9 @@ class Calcite
     @facts = Set.new
     if calls.empty?
       code, actual = sequence(n.body.body, env)
+      fail_at(n, "expected a typed result, not nil") if actual == NIL && !result
       result ||= actual
-      equal_types(n, result, actual)
+      code = coerce(n, [code, actual], result)
     else
       code, result = recursive_body(n, env, result)
     end
@@ -153,13 +160,12 @@ class Calcite
     candidates = if result
                    [result]
                  else
-                   @constraints ? [TYPES.values.dup] : TYPES.values
+                   @constraints ? [DOMAIN.dup] : DOMAIN
                  end
     found = candidates.filter_map do |type|
       @self_function = Function.new(n.name, env, type, nil, nil)
       code, actual = sequence(n.body.body, env)
-      equal_types(n, type, actual)
-      [code, type]
+      [coerce(n, [code, actual], type), type]
     rescue Error
       raise if candidates.one?
     end
@@ -229,12 +235,14 @@ class Calcite
 
   def write_value(n, env)
     value, type = expression(n.value, env)
+    fail_at(n, "expected a typed value, not nil") if type == NIL
     return [value, type] unless n.is_a?(Ast::LocalVariableOperatorWriteNode)
     op = n.binary_operator
     fail_at(n, "expected +=, -= or *= on integers") unless env.key?(n.name) && %i[+ - *].include?(op)
-    equal_types(n, env[n.name], "Int")
+    current, current_type = read_local(n, env)
+    equal_types(n, current_type, "Int")
     equal_types(n, type, "Int")
-    ["(#{local(n.name)} #{op} #{value})", type]
+    ["(#{current} #{op} #{value})", type]
   end
 
   # A loop becomes a tail-recursive helper over every local in scope. It returns
@@ -260,7 +268,7 @@ class Calcite
         fail_at(s, "expected an assignment to an existing local")
       end
       value, type = write_value(s, env)
-      equal_types(s, env[s.name], type)
+      value = coerce(s, [value, type], env[s.name])
       (updates[s.name] ||= []) << s
       "let #{local(s.name)} := #{value};"
     end
@@ -323,15 +331,35 @@ class Calcite
   def branch(n, yes, no, env)
     test = expect(n.predicate, env, "Bool")
     yes, no = no, yes if n.is_a?(Ast::UnlessNode)
-    equal_types(n, yes.last, no.last)
-    ["(if #{test} then #{yes.first} else #{no.first})", yes.last]
+    yes_code, no_code, type = join(n, yes, no)
+    ["(if #{test} then #{yes_code} else #{no_code})", type]
   end
 
-  def expect(n, env, type)
-    code, actual = expression(n, env)
-    equal_types(n, type, actual)
+  # Not a general union: only an integer and nil meet, as Option Int.
+  def join(n, a, b)
+    if [a.last, b.last].any? { |t| NULLABLE.include?(t) }
+      return [a.first, b.first, NIL] if a.last == NIL && b.last == NIL
+      return [coerce(n, a, OPTION), coerce(n, b, OPTION), OPTION]
+    end
+    equal_types(n, a.last, b.last)
+    [a.first, b.first, a.last]
+  end
+
+  def coerce(n, pair, want)
+    code, type = pair
+    return code if type.is_a?(String) && type == want
+    if want == OPTION
+      return "(none : Option Int)" if type == NIL
+      if type == "Int" || type.is_a?(Array)
+        constrain(n, [type], [["Int"]]) if @constraints && type.is_a?(Array)
+        return "(some #{code})"
+      end
+    end
+    equal_types(n, want, type)
     code
   end
+
+  def expect(n, env, type) = coerce(n, expression(n, env), type)
 
   def expression(n, env, tail: false)
     case n
@@ -347,10 +375,11 @@ class Calcite
       items = n.elements.map { |item| expect(item, env, "Int") }
       ["([#{items.join(", ")}] : List Int)", "List Int"]
     when Ast::IntegerNode then ["(#{n.value} : Int)", "Int"]
+    when Ast::NilNode then ["(none : Option Int)", NIL]
     when Ast::TrueNode then ["true", "Bool"]
     when Ast::FalseNode then ["false", "Bool"]
     when Ast::LocalVariableReadNode
-      [local(n.name), env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }]
+      read_local(n, env)
     when Ast::ParenthesesNode
       fail_at(n, "expected one expression") unless n.body.is_a?(Ast::StatementsNode) && n.body.body.size == 1
       expression(n.body.body.first, env)
@@ -381,10 +410,10 @@ class Calcite
     # Fold from the last clause so the first matching when wins.
     n.conditions.reverse_each do |clause|
       fail_at(clause, "empty when branch") unless clause.statements
-      body, actual = branch_body(clause.statements, env, tail)
-      equal_types(clause, result, actual)
+      body = branch_body(clause.statements, env, tail)
       tests = clause.conditions.map { |item| case_test(item, env, type) }
-      code = "(if (#{tests.join(" || ")}) then #{body} else #{code})"
+      body, rest, result = join(clause, body, [code, result])
+      code = "(if (#{tests.join(" || ")}) then #{body} else #{rest})"
     end
     code = "(let caseValue := #{subject}; #{code})" if subject
     [code, result]
@@ -439,10 +468,18 @@ class Calcite
     ["(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))", result]
   end
 
+  # Not a guard error: Ruby's nil maps to none. Not getD alone: it would hide the nil.
   def list_end(n, left)
-    fail_at(n, "expected a list proved nonempty by a guard") unless proved_nonempty?(n.receiver)
-    helper = n.name == :first ? "List.headD" : "List.getLastD"
-    ["(#{helper} #{left} 0)", "Int"]
+    first = n.name == :first
+    return ["(#{first ? "List.head?" : "List.getLast?"} #{left})", OPTION] unless proved_nonempty?(n.receiver)
+    ["(#{first ? "List.headD" : "List.getLastD"} #{left} 0)", "Int"]
+  end
+
+  # Not narrowed at the nil? receiver: the test needs the Option itself.
+  def read_local(n, env, narrow: true)
+    type = env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }
+    return [local(n.name), type] unless narrow && type == OPTION && @facts.include?([:nonnull, n.name])
+    ["(Option.getD #{local(n.name)} 0)", "Int"]
   end
 
   # Not getD alone: its default would hide Ruby's nil. The guard makes it unreachable.
@@ -471,9 +508,9 @@ class Calcite
 
   def division(n, left, divisor, env)
     op = n.name == :div ? "/" : n.name.to_s
-    if divisor.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonzero, divisor.name]) && env[divisor.name] == "Int"
+    y, divisor_type = divisor.is_a?(Ast::LocalVariableReadNode) ? read_local(divisor, env) : [nil, nil]
+    if y && @facts.include?([:nonzero, divisor.name]) && divisor_type == "Int"
       # Not x / y alone: Lean's division is Euclidean. A negative divisor needs both signs flipped.
-      y = local(divisor.name)
       flipped = "((-#{left}) #{op} (-#{y}))"
       flipped = "(-#{flipped})" if op == "%"
       return ["(if (#{y} > 0) then (#{left} #{op} #{y}) else #{flipped})", "Int"]
@@ -530,6 +567,9 @@ class Calcite
     args = c.arguments&.arguments || []
     if c.receiver.is_a?(Ast::LocalVariableReadNode) && args.empty? && !c.block && truth == (c.name == :any?) && %i[any? empty?].include?(c.name)
       return Set[[:nonempty, c.receiver.name]]
+    end
+    if c.name == :nil? && c.receiver.is_a?(Ast::LocalVariableReadNode) && args.empty? && !truth
+      return Set[[:nonnull, c.receiver.name]]
     end
     left, op, right = case c.name
                       when :zero? then [term(c.receiver), :==, [:lit, 0]] if args.empty?
@@ -596,7 +636,8 @@ class Calcite
       a, b = items.map { |item| expect(item, env, "Int") }
       return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", "Int"]
     end
-    left, type = expression(n.receiver, env)
+    nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
+    left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
     if type == "String"
       case n.name
@@ -648,13 +689,20 @@ class Calcite
         when :negative? then return ["(decide (#{left} < 0))", "Bool"]
         end
       end
+      return ["(Option.isNone #{left})", "Bool"] if n.name == :nil? && type == OPTION
       return ["(!#{left})", "Bool"] if n.name == :! && type == "Bool"
       return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
     elsif args.size == 1
       return division(n, left, args.first, env) if type == "Int" && %i[/ div %].include?(n.name)
-      right = expect(args.first, env, type)
       op = n.name.to_s
-      return ["(#{left} #{op} #{right})", "Bool"] if %w[== !=].include?(op)
+      if %w[== !=].include?(op)
+        right, right_type = expression(args.first, env)
+        if NULLABLE.include?(type) || NULLABLE.include?(right_type)
+          return ["(#{coerce(n, [left, type], OPTION)} #{op} #{coerce(n, [right, right_type], OPTION)})", "Bool"]
+        end
+        return ["(#{left} #{op} #{coerce(n, [right, right_type], type)})", "Bool"]
+      end
+      right = expect(args.first, env, type)
       if type == "Int"
         return ["(#{left} #{op} #{right})", "Int"] if %w[+ - *].include?(op)
         return ["(decide (#{left} #{op} #{right}))", "Bool"] if %w[< <= > >=].include?(op)

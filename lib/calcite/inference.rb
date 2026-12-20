@@ -47,9 +47,20 @@ class Calcite
       arg_types = args.map { |arg| expression(arg, env).last }
       operands = [receiver, *arg_types]
       result = case n.name
-               when :+, :==, :!=
+               when :==, :!=
+                 if [receiver, arg_types.first].any? { |t| NULLABLE.include?(t) }
+                   coerce(n, ["", receiver], OPTION)
+                   coerce(n, ["", arg_types.first], OPTION)
+                 else
+                   equal_types(n, receiver, arg_types.first)
+                 end
+                 "Bool"
+               when :+
                  equal_types(n, receiver, arg_types.first)
-                 n.name == :+ ? receiver : "Bool"
+                 receiver
+               when :nil?
+                 fail_at(n, "expected an Integer? value. Supply a signature with --rbs FILE") unless receiver == OPTION
+                 "Bool"
                when :include?
                  constrain(n, operands, [["String", "String"], ["List Int", "Int"]])
                  "Bool"
@@ -65,7 +76,7 @@ class Calcite
                when :sort, :uniq, :first, :last, :any?
                  equal_types(n, receiver, "List Int")
                  if %i[first last].include?(n.name)
-                   "Int"
+                   proved_nonempty?(n.receiver) ? "Int" : OPTION
                  else
                    n.name == :any? ? "Bool" : "List Int"
                  end
