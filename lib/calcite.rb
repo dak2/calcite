@@ -1,5 +1,4 @@
-require "prism"
-require "set"
+require_relative "calcite/ast"
 require_relative "calcite/inference"
 require_relative "calcite/comparison"
 require_relative "calcite/signatures"
@@ -11,25 +10,24 @@ class Calcite
   class Error < StandardError; end
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int" }.freeze
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
-  DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))"
+  DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)
 
-  def initialize(source, rbs: nil)
+  def initialize(input)
     @functions = {}
     @helpers = Hash.new { |h, k| h[k] = [] }
     @loops = Hash.new(0)
     @facts = Set.new
-    parsed = Prism.parse(source)
-    error = parsed.errors.first
-    fail_at(error, error.message) if error
-    @comments = parsed.comments.to_h { |c| [c.location.start_line, c.location.slice.strip] }
+    error = input.error
+    raise Error, "#{error["l"]}:#{error["c"] + 1}: #{error["m"]}" if error
+    @comments = input.comments.to_h { |line, text| [line, text] }
     @pending = {}
     @constants = {}
-    methods = method_nodes(parsed.value.statements.body)
+    methods = method_nodes(input.tree.body)
     methods.each do |node|
-      fail_at(node, "expected a method definition") unless node.is_a?(Prism::DefNode)
+      fail_at(node, "expected a method definition") unless node.is_a?(Ast::DefNode)
       if @module_name
-        fail_at(node, "expected def self.method") unless node.receiver.is_a?(Prism::SelfNode)
+        fail_at(node, "expected def self.method") unless node.receiver.is_a?(Ast::SelfNode)
       elsif node.receiver
         fail_at(node, "expected a top-level method")
       end
@@ -39,7 +37,7 @@ class Calcite
       @pending[node.name] = node
     end
     @annotations = @pending.transform_values { |node| annotations(node) }
-    read_rbs(rbs) if rbs
+    read_rbs(input.rbs) if input.rbs
     @signatures = {}
     infer_types if @annotations.value?(nil)
     @pending.keys.each { |name| compile_method(name) }
@@ -74,34 +72,34 @@ class Calcite
 
   def method_nodes(nodes)
     mod = nodes.first
-    return nodes unless nodes.size == 1 && mod.is_a?(Prism::ModuleNode)
-    unless mod.constant_path.is_a?(Prism::ConstantReadNode) && mod.body.is_a?(Prism::StatementsNode)
+    return nodes unless nodes.size == 1 && mod.is_a?(Ast::ModuleNode)
+    unless mod.constant_path.is_a?(Ast::ConstantReadNode) && mod.body.is_a?(Ast::StatementsNode)
       fail_at(mod, "expected one named module with a method body")
     end
 
     @module_name = mod.name
-    constants, methods = mod.body.body.partition { |n| n.is_a?(Prism::ConstantWriteNode) }
+    constants, methods = mod.body.body.partition { |n| n.is_a?(Ast::ConstantWriteNode) }
     constants.each do |node|
       fail_at(node, "duplicate constant") if @constants.key?(node.name)
-      fail_at(node, "expected integer constant") unless node.value.is_a?(Prism::IntegerNode)
+      fail_at(node, "expected integer constant") unless node.value.is_a?(Ast::IntegerNode)
       @constants[node.name] = expression(node.value, {})
     end
     methods
   end
 
   def fail_at(node, message)
-    loc = node.location
-    raise Error, "#{loc.start_line}:#{loc.start_column + 1}: #{message}"
+    raise Error, "#{node.line}:#{node.column + 1}: #{message}"
   end
 
   def local(name)
     raise Error, "unsupported identifier #{name}" unless name.match?(/\A[a-zA-Z_][a-zA-Z_0-9]*\z/)
     "v_#{name}"
   end
+
   def binders(f) = f.env.map { |k, t| "(#{local(k)} : #{t})" }.join(" ")
 
   def annotations(node)
-    line = node.location.start_line - 1
+    line = node.line - 1
     comment = @comments[line]
     return unless comment&.start_with?("#:")
     @comments.delete(line)
@@ -124,13 +122,13 @@ class Calcite
     params = n.parameters
     args = params&.requireds || []
     types ||= @signatures[name] || args.map { TYPES.values }
-    unless args.size == types.size && (!params || params.compact_child_nodes == args) &&
-           args.all? { |a| a.is_a?(Prism::RequiredParameterNode) }
+    unless args.size == types.size && (!params || params.children == args) &&
+           args.all? { |a| a.is_a?(Ast::RequiredParameterNode) }
       fail_at(n, "expected #{types.size} required positional parameters")
     end
     env = args.map(&:name).zip(types).to_h
     fail_at(n, "duplicate argument") if env.size != args.size
-    fail_at(n, "empty or exceptional method") unless n.body.is_a?(Prism::StatementsNode)
+    fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
     previous = [@current, @self_function, @facts]
     @current = n.name
@@ -152,7 +150,11 @@ class Calcite
   # type and keep the only one the body agrees with.
   def recursive_body(n, env, result)
     # Not a guess in inference mode: a shared variable that constraints narrow.
-    candidates = result ? [result] : @constraints ? [TYPES.values.dup] : TYPES.values
+    candidates = if result
+                   [result]
+                 else
+                   @constraints ? [TYPES.values.dup] : TYPES.values
+                 end
     found = candidates.filter_map do |type|
       @self_function = Function.new(n.name, env, type, nil, nil)
       code, actual = sequence(n.body.body, env)
@@ -166,11 +168,11 @@ class Calcite
   end
 
   def self_calls(node, name, found = [])
-    if node.is_a?(Prism::CallNode) && node.name == name &&
-       (!node.receiver || (@module_name && node.receiver.is_a?(Prism::SelfNode)))
+    if node.is_a?(Ast::CallNode) && node.name == name &&
+       (!node.receiver || (@module_name && node.receiver.is_a?(Ast::SelfNode)))
       found << node
     end
-    node.compact_child_nodes.each { |child| self_calls(child, name, found) }
+    node.children.each { |child| self_calls(child, name, found) }
     found
   end
 
@@ -186,36 +188,36 @@ class Calcite
   end
 
   def shrinks?(arg, name)
-    return false unless arg.is_a?(Prism::CallNode) && arg.name == :- && arg.receiver.is_a?(Prism::LocalVariableReadNode)
+    return false unless arg.is_a?(Ast::CallNode) && arg.name == :- && arg.receiver.is_a?(Ast::LocalVariableReadNode)
     amount = arg.arguments&.arguments
-    arg.receiver.name == name && amount&.size == 1 && amount.first.is_a?(Prism::IntegerNode) && amount.first.value.positive?
+    arg.receiver.name == name && amount&.size == 1 && amount.first.is_a?(Ast::IntegerNode) && amount.first.value.positive?
   end
 
   def sequence(nodes, env, allow_return: true)
     n, *rest = nodes
-    if n.is_a?(Prism::WhileNode)
+    if n.is_a?(Ast::WhileNode)
       fail_at(n, "expected a result after the loop") if rest.empty?
       call, names = loop_call(n, env)
       body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return) }
-      pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(', ')})"
+      pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(match #{call} with | #{pattern} => #{body})", result]
     end
-    if n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableOperatorWriteNode)
+    if n.is_a?(Ast::LocalVariableWriteNode) || n.is_a?(Ast::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
       return [value, type] if rest.empty?
       body, result = forgetting([n.name]) { sequence(rest, env.merge(n.name => type), allow_return: allow_return) }
       return ["(let #{local(n.name)} := #{value}; #{body})", result]
     end
-    if n.is_a?(Prism::ReturnNode)
+    if n.is_a?(Ast::ReturnNode)
       args = n.arguments&.arguments || []
       fail_at(n, "expected one final return value") unless allow_return && rest.empty? && args.size == 1
       return expression(args.first, env)
     end
     unless rest.empty?
       if allow_return && conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
-         n.statements.body.first.is_a?(Prism::ReturnNode)
+         n.statements.body.first.is_a?(Ast::ReturnNode)
         # The guard is `return x if c`: the statements run when c holds, the rest when it fails.
-        holds = !n.is_a?(Prism::UnlessNode)
+        holds = !n.is_a?(Ast::UnlessNode)
         yes = assuming(n.predicate, holds) { sequence(n.statements.body, env) }
         no = assuming(n.predicate, !holds) { sequence(rest, env) }
         return branch(n, yes, no, env)
@@ -227,7 +229,7 @@ class Calcite
 
   def write_value(n, env)
     value, type = expression(n.value, env)
-    return [value, type] unless n.is_a?(Prism::LocalVariableOperatorWriteNode)
+    return [value, type] unless n.is_a?(Ast::LocalVariableOperatorWriteNode)
     op = n.binary_operator
     fail_at(n, "expected +=, -= or *= on integers") unless env.key?(n.name) && %i[+ - *].include?(op)
     equal_types(n, env[n.name], "Int")
@@ -243,9 +245,9 @@ class Calcite
     stmts = n.statements&.body || []
     fail_at(n, "expected a loop body") if stmts.empty?
     assigned = stmts.filter_map do |s|
-      s.name if s.is_a?(Prism::LocalVariableWriteNode) || s.is_a?(Prism::LocalVariableOperatorWriteNode)
+      s.name if s.is_a?(Ast::LocalVariableWriteNode) || s.is_a?(Ast::LocalVariableOperatorWriteNode)
     end
-    return forgetting(assigned) { loop_call_body(n, env, stmts) }
+    forgetting(assigned) { loop_call_body(n, env, stmts) }
   end
 
   def loop_call_body(n, env, stmts)
@@ -254,7 +256,7 @@ class Calcite
     # Not mutual recursion: the helper would need the host, which comes after it.
     fail_at(n, "unsupported recursive call inside a loop") unless self_calls(n, @current).empty?
     steps = stmts.map do |s|
-      unless (s.is_a?(Prism::LocalVariableWriteNode) || s.is_a?(Prism::LocalVariableOperatorWriteNode)) && env.key?(s.name)
+      unless (s.is_a?(Ast::LocalVariableWriteNode) || s.is_a?(Ast::LocalVariableOperatorWriteNode)) && env.key?(s.name)
         fail_at(s, "expected an assignment to an existing local")
       end
       value, type = write_value(s, env)
@@ -274,7 +276,7 @@ class Calcite
     state = "(#{state})" unless names.one?
     type = names.map { |name| env[name] }.join(" × ")
     again = "(#{namespace}.«#{helper}» #{args})"
-    code = "(if #{test} then (#{steps.join(' ')} #{again}) else #{state})"
+    code = "(if #{test} then (#{steps.join(" ")} #{again}) else #{state})"
     @helpers[@current] << Function.new(helper, env, type, code, measure)
     [call.sub("__LOOP__", helper), names]
   end
@@ -283,11 +285,11 @@ class Calcite
   # bound. Not a search: Lean still checks the proof.
   def loop_measure(n, env, updates)
     conjuncts(n.predicate).each do |c|
-      next unless c.is_a?(Prism::CallNode) && %i[< <= > >=].include?(c.name) && c.arguments&.arguments&.size == 1
+      next unless c.is_a?(Ast::CallNode) && %i[< <= > >=].include?(c.name) && c.arguments&.arguments&.size == 1
       var = c.receiver
-      next unless var.is_a?(Prism::LocalVariableReadNode) && updates[var.name]&.one? && env[var.name] == "Int"
+      next unless var.is_a?(Ast::LocalVariableReadNode) && updates[var.name]&.one? && env[var.name] == "Int"
       step = updates[var.name].first
-      next unless step.is_a?(Prism::LocalVariableOperatorWriteNode) && step.value.is_a?(Prism::IntegerNode) && step.value.value.positive?
+      next unless step.is_a?(Ast::LocalVariableOperatorWriteNode) && step.value.is_a?(Ast::IntegerNode) && step.value.value.positive?
       up = c.name.start_with?("<")
       next unless step.binary_operator == (up ? :+ : :-)
       bound = c.arguments.arguments.first
@@ -302,25 +304,25 @@ class Calcite
 
   def conjuncts(node)
     case node
-    when Prism::AndNode then conjuncts(node.left) + conjuncts(node.right)
-    when Prism::ParenthesesNode
+    when Ast::AndNode then conjuncts(node.left) + conjuncts(node.right)
+    when Ast::ParenthesesNode
       body = node.body
-      body.is_a?(Prism::StatementsNode) && body.body.one? ? conjuncts(body.body.first) : [node]
+      body.is_a?(Ast::StatementsNode) && body.body.one? ? conjuncts(body.body.first) : [node]
     else [node]
     end
   end
 
   def reads?(node, names)
-    (node.is_a?(Prism::LocalVariableReadNode) && names.include?(node.name)) ||
-      node.compact_child_nodes.any? { |child| reads?(child, names) }
+    (node.is_a?(Ast::LocalVariableReadNode) && names.include?(node.name)) ||
+      node.children.any? { |child| reads?(child, names) }
   end
 
-  def conditional?(n) = n.is_a?(Prism::IfNode) || n.is_a?(Prism::UnlessNode)
-  def alternative(n) = n.is_a?(Prism::UnlessNode) ? n.else_clause : n.subsequent
+  def conditional?(n) = n.is_a?(Ast::IfNode) || n.is_a?(Ast::UnlessNode)
+  def alternative(n) = n.is_a?(Ast::UnlessNode) ? n.else_clause : n.subsequent
 
   def branch(n, yes, no, env)
     test = expect(n.predicate, env, "Bool")
-    yes, no = no, yes if n.is_a?(Prism::UnlessNode)
+    yes, no = no, yes if n.is_a?(Ast::UnlessNode)
     equal_types(n, yes.last, no.last)
     ["(if #{test} then #{yes.first} else #{no.first})", yes.last]
   end
@@ -333,43 +335,41 @@ class Calcite
 
   def expression(n, env, tail: false)
     case n
-    when Prism::ConstantReadNode
+    when Ast::ConstantReadNode
       @constants.fetch(n.name) { fail_at(n, "unknown constant #{n.name}") }
-    when Prism::StringNode
+    when Ast::StringNode
       text = n.unescaped
-      unless text.ascii_only? || (text.encoding == Encoding::UTF_8 && text.valid_encoding?)
-        fail_at(n, "expected a valid UTF-8 string")
-      end
+      fail_at(n, "expected a valid UTF-8 string") unless n.valid_text?
       # Escape controls, quotes and backslashes using Lean's fixed-width escapes.
       literal = text.gsub(/[[:cntrl:]"\\]/) { |ch| format('\\u%04x', ch.ord) }
       [%("#{literal}"), "String"]
-    when Prism::ArrayNode
+    when Ast::ArrayNode
       items = n.elements.map { |item| expect(item, env, "Int") }
-      ["([#{items.join(', ')}] : List Int)", "List Int"]
-    when Prism::IntegerNode then ["(#{n.value} : Int)", "Int"]
-    when Prism::TrueNode then ["true", "Bool"]
-    when Prism::FalseNode then ["false", "Bool"]
-    when Prism::LocalVariableReadNode
+      ["([#{items.join(", ")}] : List Int)", "List Int"]
+    when Ast::IntegerNode then ["(#{n.value} : Int)", "Int"]
+    when Ast::TrueNode then ["true", "Bool"]
+    when Ast::FalseNode then ["false", "Bool"]
+    when Ast::LocalVariableReadNode
       [local(n.name), env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }]
-    when Prism::ParenthesesNode
-      fail_at(n, "expected one expression") unless n.body.is_a?(Prism::StatementsNode) && n.body.body.size == 1
+    when Ast::ParenthesesNode
+      fail_at(n, "expected one expression") unless n.body.is_a?(Ast::StatementsNode) && n.body.body.size == 1
       expression(n.body.body.first, env)
-    when Prism::AndNode, Prism::OrNode
-      op = n.is_a?(Prism::AndNode) ? "&&" : "||"
+    when Ast::AndNode, Ast::OrNode
+      op = n.is_a?(Ast::AndNode) ? "&&" : "||"
       left = expect(n.left, env, "Bool")
-      right = assuming(n.left, n.is_a?(Prism::AndNode)) { expect(n.right, env, "Bool") }
+      right = assuming(n.left, n.is_a?(Ast::AndNode)) { expect(n.right, env, "Bool") }
       ["(#{left} #{op} #{right})", "Bool"]
-    when Prism::IfNode, Prism::UnlessNode
+    when Ast::IfNode, Ast::UnlessNode
       alt = alternative(n)
-      fail_at(n, "both branches required") unless n.statements && alt && alt.statements
-      holds = !n.is_a?(Prism::UnlessNode)
+      fail_at(n, "both branches required") unless n.statements && alt&.statements
+      holds = !n.is_a?(Ast::UnlessNode)
       other = assuming(n.predicate, !holds) do
-        alt.is_a?(Prism::ElseNode) ? branch_body(alt.statements, env, tail) : expression(alt, env, tail: tail)
+        alt.is_a?(Ast::ElseNode) ? branch_body(alt.statements, env, tail) : expression(alt, env, tail: tail)
       end
       yes = assuming(n.predicate, holds) { branch_body(n.statements, env, tail) }
       branch(n, yes, other, env)
-    when Prism::CaseNode then case_expression(n, env, tail)
-    when Prism::CallNode then call(n, env)
+    when Ast::CaseNode then case_expression(n, env, tail)
+    when Ast::CallNode then call(n, env)
     else fail_at(n, "unsupported #{n.type}")
     end
   end
@@ -384,7 +384,7 @@ class Calcite
       body, actual = branch_body(clause.statements, env, tail)
       equal_types(clause, result, actual)
       tests = clause.conditions.map { |item| case_test(item, env, type) }
-      code = "(if (#{tests.join(' || ')}) then #{body} else #{code})"
+      code = "(if (#{tests.join(" || ")}) then #{body} else #{code})"
     end
     code = "(let caseValue := #{subject}; #{code})" if subject
     [code, result]
@@ -392,7 +392,7 @@ class Calcite
 
   def case_test(item, env, type)
     return expect(item, env, "Bool") unless type
-    return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Prism::RangeNode)
+    return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Ast::RangeNode)
 
     equal_types(item, type, "Int")
     unless item.left && item.right
@@ -423,14 +423,14 @@ class Calcite
     list = expect(n.receiver, env, "List Int")
     block = n.block
     params = block.parameters
-    if params.is_a?(Prism::BlockParametersNode) && params.locals.empty?
+    if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
       args = params.parameters
       param = args&.requireds&.first
     end
-    unless param.is_a?(Prism::RequiredParameterNode) && args.compact_child_nodes == [param]
+    unless param.is_a?(Ast::RequiredParameterNode) && args.children == [param]
       fail_at(block, "expected one explicit block parameter")
     end
-    unless block.body.is_a?(Prism::StatementsNode) && block.body.body.size == 1
+    unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
       fail_at(block, "expected a single block expression")
     end
     op, expected, result = ARRAY_BLOCKS.fetch(n.name)
@@ -449,36 +449,36 @@ class Calcite
   # Not negative indexes: Ruby counts them from the end, but toNat clamps them to 0.
   def list_index(n, left, index, env)
     list = n.receiver
-    ok = if index.is_a?(Prism::IntegerNode)
+    ok = if index.is_a?(Ast::IntegerNode)
            index.value.zero? && proved_nonempty?(list)
          else
-           index.is_a?(Prism::LocalVariableReadNode) && list.is_a?(Prism::LocalVariableReadNode) &&
+           index.is_a?(Ast::LocalVariableReadNode) && list.is_a?(Ast::LocalVariableReadNode) &&
              @facts.include?([:nonnegative, index.name]) && @facts.include?([:below, index.name, list.name])
          end
     fail_at(n, "expected an index a guard has shown to be within the list") unless ok
-    ["(List.getD #{left} (#{expect(index, env, 'Int')}).toNat 0)", "Int"]
+    ["(List.getD #{left} (#{expect(index, env, "Int")}).toNat 0)", "Int"]
   end
 
   def proved_nonempty?(list)
     # sort, uniq, and reverse keep a list nonempty.
-    if list.is_a?(Prism::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
+    if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
       return proved_nonempty?(list.receiver)
     end
-    list.is_a?(Prism::LocalVariableReadNode) &&
+    list.is_a?(Ast::LocalVariableReadNode) &&
       (@facts.include?([:nonempty, list.name]) ||
        @facts.any? { |kind, i, owner| kind == :below && owner == list.name && @facts.include?([:nonnegative, i]) })
   end
 
   def division(n, left, divisor, env)
     op = n.name == :div ? "/" : n.name.to_s
-    if divisor.is_a?(Prism::LocalVariableReadNode) && @facts.include?([:nonzero, divisor.name]) && env[divisor.name] == "Int"
+    if divisor.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonzero, divisor.name]) && env[divisor.name] == "Int"
       # Not x / y alone: Lean's division is Euclidean. A negative divisor needs both signs flipped.
       y = local(divisor.name)
       flipped = "((-#{left}) #{op} (-#{y}))"
       flipped = "(-#{flipped})" if op == "%"
       return ["(if (#{y} > 0) then (#{left} #{op} #{y}) else #{flipped})", "Int"]
     end
-    unless divisor.is_a?(Prism::IntegerNode) && !divisor.value.zero?
+    unless divisor.is_a?(Ast::IntegerNode) && !divisor.value.zero?
       fail_at(divisor, "expected a nonzero integer literal, or a variable a guard has shown to be nonzero")
     end
     # Ruby rounds down. Lean's Euclidean division agrees for a positive divisor.
@@ -515,12 +515,12 @@ class Calcite
 
   def facts_of(c, truth)
     case c
-    when Prism::ParenthesesNode
+    when Ast::ParenthesesNode
       body = c.body
-      body.is_a?(Prism::StatementsNode) && body.body.one? ? facts_of(body.body.first, truth) : Set.new
-    when Prism::AndNode then truth ? facts_of(c.left, true) | facts_of(c.right, true) : Set.new
-    when Prism::OrNode then truth ? Set.new : facts_of(c.left, false) | facts_of(c.right, false)
-    when Prism::CallNode then call_facts(c, truth)
+      body.is_a?(Ast::StatementsNode) && body.body.one? ? facts_of(body.body.first, truth) : Set.new
+    when Ast::AndNode then truth ? facts_of(c.left, true) | facts_of(c.right, true) : Set.new
+    when Ast::OrNode then truth ? Set.new : facts_of(c.left, false) | facts_of(c.right, false)
+    when Ast::CallNode then call_facts(c, truth)
     else Set.new
     end
   end
@@ -528,8 +528,8 @@ class Calcite
   def call_facts(c, truth)
     return facts_of(c.receiver, !truth) if c.name == :! && c.receiver
     args = c.arguments&.arguments || []
-    if c.receiver.is_a?(Prism::LocalVariableReadNode) && args.empty? && !c.block
-      return Set[[:nonempty, c.receiver.name]] if truth == (c.name == :any?) && %i[any? empty?].include?(c.name)
+    if c.receiver.is_a?(Ast::LocalVariableReadNode) && args.empty? && !c.block && truth == (c.name == :any?) && %i[any? empty?].include?(c.name)
+      return Set[[:nonempty, c.receiver.name]]
     end
     left, op, right = case c.name
                       when :zero? then [term(c.receiver), :==, [:lit, 0]] if args.empty?
@@ -545,11 +545,11 @@ class Calcite
 
   def term(node)
     case node
-    when Prism::IntegerNode then [:lit, node.value]
-    when Prism::LocalVariableReadNode then [:var, node.name]
-    when Prism::CallNode
+    when Ast::IntegerNode then [:lit, node.value]
+    when Ast::LocalVariableReadNode then [:var, node.name]
+    when Ast::CallNode
       [:size, node.receiver.name] if %i[size length].include?(node.name) && !node.arguments && !node.block &&
-                                      node.receiver.is_a?(Prism::LocalVariableReadNode)
+                                     node.receiver.is_a?(Ast::LocalVariableReadNode)
     end
   end
 
@@ -578,19 +578,19 @@ class Calcite
     args = n.arguments&.arguments || []
     fail_at(n, "unsupported safe navigation") if n.safe_navigation?
     if n.block
-      unless n.receiver && n.block.is_a?(Prism::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)
+      unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)
         fail_at(n, "unsupported block call")
       end
       return array_block(n, env)
     end
-    if !n.receiver || (@module_name && n.receiver.is_a?(Prism::SelfNode))
+    if !n.receiver || (@module_name && n.receiver.is_a?(Ast::SelfNode))
       f = n.name == @current ? @self_function : compile_method(n.name)
       fail_at(n, "unknown or recursive method: #{n.name}") unless f
       fail_at(n, "wrong arity: #{n.name}") unless args.size == f.env.size
       values = args.zip(f.env.values).map { |a, t| expect(a, env, t) }
-      return ["(#{(["#{namespace}.«#{n.name}»"] + values).join(' ')})", f.type]
+      return ["(#{(["#{namespace}.«#{n.name}»"] + values).join(" ")})", f.type]
     end
-    if n.receiver.is_a?(Prism::ArrayNode) && %i[min max].include?(n.name)
+    if n.receiver.is_a?(Ast::ArrayNode) && %i[min max].include?(n.name)
       items = n.receiver.elements
       fail_at(n, "expected [x, y].min or [x, y].max") unless items.size == 2 && args.empty?
       a, b = items.map { |item| expect(item, env, "Int") }
@@ -622,7 +622,7 @@ class Calcite
       when :reverse
         return ["(List.reverse #{left})", type] if args.empty?
       when :include?
-        return ["(List.contains #{left} #{expect(args.first, env, 'Int')})", "Bool"] if args.size == 1
+        return ["(List.contains #{left} #{expect(args.first, env, "Int")})", "Bool"] if args.size == 1
       when :any?
         return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
       when :sort

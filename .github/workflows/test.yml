@@ -14,6 +14,8 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
+          bundler-cache: true
+      - run: bundle exec rubocop
       - name: Install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
@@ -27,3 +29,22 @@ jobs:
           lake build
           echo "$PWD/.lake/build/bin" >> "$GITHUB_PATH"
       - run: ruby test/run.rb
+  spinel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      # Not a floating branch: the revision the core is tested against.
+      - name: Build Spinel
+        run: |
+          git clone https://github.com/matz/spinel.git vendor/spinel
+          cd vendor/spinel
+          git checkout df6dca72ebf6c56af7b08d3d8b058d6678eb087e
+          make deps
+          make
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+      - run: ruby test/core.rb

@@ -156,6 +156,16 @@ Conditions must be Boolean. Calcite rejects integers used as truthy values. Clas
 
 Calcite assumes that Ruby's built-in operations and the methods it calls keep their original definitions. Neither Calcite nor Lydite has a formal proof of semantic preservation. The generated Ruby contains no proof terms. For review, keep the Ruby input, `Rules.lean`, `Proofs.lean`, tool versions, and generated output together.
 
+## Spinel
+
+The core in `lib/calcite.rb` compiles with [Spinel](https://github.com/matz/spinel). A Spinel binary has no Prism, so `lib/calcite/front.rb` (CRuby) parses Ruby and RBS into plain JSON, and `bin/calcite-core` turns that JSON into Lean.
+
+```sh
+spinel bin/calcite-core -o calcite-core
+ruby -r ./lib/calcite/front -rjson -e 'puts JSON.generate("input" => Calcite::Front.input(File.read("examples/pricing.rb")), "baseline" => nil)' | ./calcite-core
+ruby test/core.rb  # checks the binary against CRuby on all examples
+```
+
 ## Tests
 
 With the toolchain above on your `PATH`, run the test suite from the repository root.

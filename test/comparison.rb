@@ -1,6 +1,7 @@
 require "open3"
 require "tmpdir"
 require_relative "../lib/calcite"
+require_relative "../lib/calcite/front"
 
 def check_comparison
   Dir.mktmpdir do |dir|
@@ -20,13 +21,13 @@ def check_comparison
 
     rbs = File.read(File.expand_path("../examples/arrays.rbs", __dir__))
     src = File.read(File.expand_path("../examples/arrays.rb", __dir__))
-    rules = Calcite.new(src, rbs: rbs)
-    rules.compare(src, rbs: rbs)
+    rules = Calcite.from_source(src, rbs: rbs)
+    rules.compare(Calcite::Front.load(src, rbs: rbs))
 
     base = "def fee(x); x * 2; end"
     ["def fee(x); !x; end", "def amount(x); x * 2; end",
      "module A; def self.fee(x); x * 2; end"].each do |other|
-      Calcite.new(other).compare(base)
+      Calcite.from_source(other).compare(Calcite::Front.load(base))
       raise "accepted incompatible API: #{other}"
     rescue Calcite::Error
       next

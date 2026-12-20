@@ -1,0 +1,51 @@
+plugins:
+  - rubocop_spinel
+
+AllCops:
+  NewCops: disable
+  SuggestExtensions: false
+  TargetRubyVersion: 3.3
+  Exclude:
+    - out/**/*
+    - examples/**/*
+    - test/fixtures/**/*
+    - vendor/**/*
+
+# Not all files: only the core must stay Spinel-compilable.
+Spinel/Unsupported:
+  Include:
+    - bin/calcite-core
+    - lib/**/*.rb
+  Exclude:
+    - lib/calcite/front.rb
+
+# Not defaults: the codebase uses double quotes and compact Ruby.
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+Style/FrozenStringLiteralComment:
+  Enabled: false
+Style/Documentation:
+  Enabled: false
+Metrics:
+  Enabled: false
+Layout/LineLength:
+  Enabled: false
+Naming/MethodParameterName:
+  Enabled: false
+Naming/VariableNumber:
+  Enabled: false
+Layout/EmptyLineAfterGuardClause:
+  Enabled: false
+Style/NumericPredicate:
+  Enabled: false
+Style/IfUnlessModifier:
+  Enabled: false
+Style/WhileUntilModifier:
+  Enabled: false
+Style/WordArray:
+  Enabled: false
+# Not each_key: compile_method mutates @pending while iterating.
+Style/HashEachMethods:
+  Enabled: false
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes

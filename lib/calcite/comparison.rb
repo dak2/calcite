@@ -4,13 +4,13 @@ class Calcite
     def namespace = "Before"
   end
 
-  def compare(source, rbs: nil)
-    before = Baseline.new(source, rbs: rbs)
+  def compare(baseline)
+    before = Baseline.new(baseline)
     raise Error, "module names differ" unless @module_name == before.module_name
     added = @functions.keys - before.functions.keys
     removed = before.functions.keys - @functions.keys
-    raise Error, "added methods: #{added.join(', ')}" unless added.empty?
-    raise Error, "removed methods: #{removed.join(', ')}" unless removed.empty?
+    raise Error, "added methods: #{added.join(", ")}" unless added.empty?
+    raise Error, "removed methods: #{removed.join(", ")}" unless removed.empty?
 
     names = @functions.keys.flat_map { |key| ["Before.«#{key}»", "Rules.«#{key}»"] }
     theorems = @functions.map do |key, f|
@@ -27,7 +27,7 @@ class Calcite
           | simp <;> grind
       LEAN
     end
-    ["import Rules\n", before.definitions, "attribute [local simp] #{names.join(' ')}\n", *theorems].join("\n")
+    ["import Rules\n", before.definitions, "attribute [local simp] #{names.join(" ")}\n", *theorems].join("\n")
   end
 
   protected
