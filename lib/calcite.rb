@@ -450,6 +450,8 @@ class Calcite
     detect: ["find?", "Bool", OPTION]
   }.freeze
 
+  FOLDS = %i[inject reduce].freeze
+
   def array_block(n, env)
     list = expect(n.receiver, env, "List Int")
     block = n.block
@@ -468,6 +470,29 @@ class Calcite
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
     ["(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))", result]
+  end
+
+  # Not reduce without an initial value: an empty array gives nil there. Not symbols: blocks only.
+  # Not facts about the accumulator: it changes on every step.
+  def array_fold(n, initial, env)
+    list = expect(n.receiver, env, "List Int")
+    block = n.block
+    params = block.parameters
+    if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
+      args = params.parameters
+      acc, item = args&.requireds
+    end
+    unless acc.is_a?(Ast::RequiredParameterNode) && item.is_a?(Ast::RequiredParameterNode) &&
+           args.children == [acc, item] && acc.name != item.name
+      fail_at(block, "expected two distinct explicit block parameters")
+    end
+    unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
+      fail_at(block, "expected a single block expression")
+    end
+    start = expect(initial, env, "Int")
+    scope = env.merge(acc.name => "Int", item.name => "Int")
+    body = forgetting([acc.name, item.name]) { expect(block.body.body.first, scope, "Int") }
+    ["(List.foldl (fun (#{local(acc.name)} : Int) (#{local(item.name)} : Int) => #{body}) #{start} #{list})", "Int"]
   end
 
   # Not a guard error: Ruby's nil maps to none. Not getD alone: it would hide the nil.
@@ -619,6 +644,10 @@ class Calcite
   def call(n, env)
     args = n.arguments&.arguments || []
     fail_at(n, "unsupported safe navigation") if n.safe_navigation?
+    if n.block && FOLDS.include?(n.name)
+      fail_at(n, "expected one initial value and a block") unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.one?
+      return array_fold(n, args.first, env)
+    end
     if n.block
       unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)
         fail_at(n, "unsupported block call")

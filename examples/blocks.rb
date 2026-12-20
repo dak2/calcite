@@ -27,3 +27,16 @@ def discount_for(prices, minimum)
   return 0 if hit.nil?
   hit / 2
 end
+
+def accumulate(xs, seed)
+  xs.reduce(seed) { |acc, x| acc * 10 + x }
+end
+
+def adjusted_total(xs, delta)
+  xs.inject(0) { |acc, x| acc + x + delta }
+end
+
+def scaled_sum(xs, d)
+  return 0 if d.zero?
+  xs.reduce(6 / d) { |d, x| d + x } + 6 / d
+end
