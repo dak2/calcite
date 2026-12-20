@@ -8,6 +8,11 @@ def check(value, message)
 end
 
 invalid = [
+  "#: (Integer) -> Integer\ndef f(x); case x; when 1; 3; end; end",
+  "#: (Integer) -> Integer\ndef f(x); case x; when 1..; 3; else 0; end; end",
+  "#: (Integer) -> Integer\ndef f(x); case x; when true; 3; else 0; end; end",
+  "#: (Integer) -> Integer\ndef f(x); case x; when 1; true; else 0; end; end",
+  "#: (Integer) -> Integer\ndef f(x); case; when x; 3; else 0; end; end",
   "#: (Integer) -> Integer\ndef f(x); x /= 2; x; end",
   "#: (Integer) -> Integer\ndef f(x); x += true; x; end",
   "#: (Integer) -> Integer\ndef f(x); y = x > 0 ? (x = 2) : x; x; end",
@@ -46,7 +51,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic integers branches].each do |fixture|
+  %w[pricing logic integers branches cases].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -72,6 +77,8 @@ Dir.mktmpdir do |dir|
                 sign: ints.product }
             when "branches"
               { adjust: ints.product(bools), scaled: ints.product }
+            when "cases"
+              { tier: (ints + [2, 3, 4, 5, 6, 7]).product, priority: ints.product(bools) }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
