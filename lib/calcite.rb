@@ -18,7 +18,7 @@ class Calcite
     @functions = {}
     @helpers = Hash.new { |h, k| h[k] = [] }
     @loops = Hash.new(0)
-    @nonzero = Set.new
+    @facts = Set.new
     parsed = Prism.parse(source)
     error = parsed.errors.first
     fail_at(error, error.message) if error
@@ -132,10 +132,10 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Prism::StatementsNode)
     calls = self_calls(n.body, n.name)
-    previous = [@current, @self_function, @nonzero]
+    previous = [@current, @self_function, @facts]
     @current = n.name
     # Not the caller's guards: the callee's locals are unrelated names.
-    @nonzero = Set.new
+    @facts = Set.new
     if calls.empty?
       code, actual = sequence(n.body.body, env)
       result ||= actual
@@ -143,7 +143,7 @@ class Calcite
     else
       code, result = recursive_body(n, env, result)
     end
-    @current, @self_function, @nonzero = previous
+    @current, @self_function, @facts = previous
     measure = termination(n, env, calls) if !calls.empty? && !@constraints
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
   end
@@ -439,9 +439,39 @@ class Calcite
     ["(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))", result]
   end
 
+  def list_end(n, left)
+    fail_at(n, "expected a list proved nonempty by a guard") unless proved_nonempty?(n.receiver)
+    helper = n.name == :first ? "List.headD" : "List.getLastD"
+    ["(#{helper} #{left} 0)", "Int"]
+  end
+
+  # Not getD alone: its default would hide Ruby's nil. The guard makes it unreachable.
+  # Not negative indexes: Ruby counts them from the end, but toNat clamps them to 0.
+  def list_index(n, left, index, env)
+    list = n.receiver
+    ok = if index.is_a?(Prism::IntegerNode)
+           index.value.zero? && proved_nonempty?(list)
+         else
+           index.is_a?(Prism::LocalVariableReadNode) && list.is_a?(Prism::LocalVariableReadNode) &&
+             @facts.include?([:nonnegative, index.name]) && @facts.include?([:below, index.name, list.name])
+         end
+    fail_at(n, "expected an index a guard has shown to be within the list") unless ok
+    ["(List.getD #{left} (#{expect(index, env, 'Int')}).toNat 0)", "Int"]
+  end
+
+  def proved_nonempty?(list)
+    # sort, uniq, and reverse keep a list nonempty.
+    if list.is_a?(Prism::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
+      return proved_nonempty?(list.receiver)
+    end
+    list.is_a?(Prism::LocalVariableReadNode) &&
+      (@facts.include?([:nonempty, list.name]) ||
+       @facts.any? { |kind, i, owner| kind == :below && owner == list.name && @facts.include?([:nonnegative, i]) })
+  end
+
   def division(n, left, divisor, env)
     op = n.name == :div ? "/" : n.name.to_s
-    if divisor.is_a?(Prism::LocalVariableReadNode) && @nonzero.include?(divisor.name) && env[divisor.name] == "Int"
+    if divisor.is_a?(Prism::LocalVariableReadNode) && @facts.include?([:nonzero, divisor.name]) && env[divisor.name] == "Int"
       # Not x / y alone: Lean's division is Euclidean. A negative divisor needs both signs flipped.
       y = local(divisor.name)
       flipped = "((-#{left}) #{op} (-#{y}))"
@@ -460,61 +490,88 @@ class Calcite
     [result, "Int"]
   end
 
-  # Facts are only names a guard proved nonzero, so Ruby cannot raise ZeroDivisionError.
-  # Not path-sensitive beyond this: any assignment to the name forgets the fact.
+  # A fact is something an enclosing guard proved about locals, so Ruby cannot
+  # raise ZeroDivisionError or return nil. Not path-sensitive beyond this: any
+  # assignment to a name forgets every fact that mentions it.
   def assuming(condition, truth)
-    saved = @nonzero
-    @nonzero = saved | nonzero_names(condition, truth)
+    saved = @facts
+    @facts = saved | facts_of(condition, truth)
     yield
   ensure
-    @nonzero = saved
+    @facts = saved
   end
 
   def forgetting(names)
-    saved = @nonzero
-    @nonzero = saved - names
+    saved = @facts
+    @facts = Set.new(saved.reject { |_, *locals| locals.intersect?(names) })
     yield
   ensure
-    @nonzero = saved
+    @facts = saved
   end
 
   NEGATED = { :> => :<=, :>= => :<, :< => :>=, :<= => :>, :== => :!=, :!= => :== }.freeze
+  FLIPPED = { :> => :<, :>= => :<=, :< => :>, :<= => :>=, :== => :==, :!= => :!= }.freeze
+  COMPARISONS = FLIPPED.keys.freeze
 
-  def nonzero_names(c, truth)
+  def facts_of(c, truth)
     case c
     when Prism::ParenthesesNode
       body = c.body
-      body.is_a?(Prism::StatementsNode) && body.body.one? ? nonzero_names(body.body.first, truth) : Set.new
-    when Prism::AndNode then truth ? nonzero_names(c.left, true) | nonzero_names(c.right, true) : Set.new
-    when Prism::OrNode then truth ? Set.new : nonzero_names(c.left, false) | nonzero_names(c.right, false)
+      body.is_a?(Prism::StatementsNode) && body.body.one? ? facts_of(body.body.first, truth) : Set.new
+    when Prism::AndNode then truth ? facts_of(c.left, true) | facts_of(c.right, true) : Set.new
+    when Prism::OrNode then truth ? Set.new : facts_of(c.left, false) | facts_of(c.right, false)
     when Prism::CallNode then call_facts(c, truth)
     else Set.new
     end
   end
 
   def call_facts(c, truth)
-    return nonzero_names(c.receiver, !truth) if c.name == :! && c.receiver
-    var = c.receiver
-    return Set.new unless var.is_a?(Prism::LocalVariableReadNode)
+    return facts_of(c.receiver, !truth) if c.name == :! && c.receiver
     args = c.arguments&.arguments || []
-    op, k = case c.name
-            when :zero? then [:==, 0]
-            when :positive? then [:>, 0]
-            when :negative? then [:<, 0]
-            when :>, :>=, :<, :<=, :==, :!=
-              [c.name, args.first.value] if args.one? && args.first.is_a?(Prism::IntegerNode)
-            end
-    return Set.new unless op
+    if c.receiver.is_a?(Prism::LocalVariableReadNode) && args.empty? && !c.block
+      return Set[[:nonempty, c.receiver.name]] if truth == (c.name == :any?) && %i[any? empty?].include?(c.name)
+    end
+    left, op, right = case c.name
+                      when :zero? then [term(c.receiver), :==, [:lit, 0]] if args.empty?
+                      when :positive? then [term(c.receiver), :>, [:lit, 0]] if args.empty?
+                      when :negative? then [term(c.receiver), :<, [:lit, 0]] if args.empty?
+                      when *COMPARISONS then [term(c.receiver), c.name, term(args.first)] if args.one?
+                      end
+    return Set.new unless left && right
     op = NEGATED.fetch(op) unless truth
-    excludes_zero = case op
-                    when :> then k >= 0
-                    when :>= then k >= 1
-                    when :< then k <= 0
-                    when :<= then k <= -1
-                    when :== then k != 0
-                    when :!= then k == 0
-                    end
-    excludes_zero ? Set[var.name] : Set.new
+    left, op, right = right, FLIPPED.fetch(op), left if left.first == :lit || (left.first == :size && right.first == :var)
+    comparison_facts(left, op, right)
+  end
+
+  def term(node)
+    case node
+    when Prism::IntegerNode then [:lit, node.value]
+    when Prism::LocalVariableReadNode then [:var, node.name]
+    when Prism::CallNode
+      [:size, node.receiver.name] if %i[size length].include?(node.name) && !node.arguments && !node.block &&
+                                      node.receiver.is_a?(Prism::LocalVariableReadNode)
+    end
+  end
+
+  def comparison_facts(left, op, right)
+    kind, name = left
+    facts = Set.new
+    case right.first
+    when :lit
+      k = right.last
+      case kind
+      when :var
+        facts << [:nonzero, name] if (op == :> && k >= 0) || (op == :>= && k >= 1) || (op == :< && k <= 0) ||
+                                     (op == :<= && k <= -1) || (op == :== && k != 0) || (op == :!= && k == 0)
+        facts << [:nonnegative, name] if (op == :> && k >= -1) || (op == :>= && k >= 0) || (op == :== && k >= 0)
+      when :size
+        facts << [:nonempty, name] if (op == :> && k >= 0) || (op == :>= && k >= 1) || (op == :== && k >= 1) ||
+                                      (op == :!= && k == 0)
+      end
+    when :size
+      facts << [:below, name, right.last] if kind == :var && op == :<
+    end
+    facts
   end
 
   def call(n, env)
@@ -566,6 +623,16 @@ class Calcite
         return ["(List.reverse #{left})", type] if args.empty?
       when :include?
         return ["(List.contains #{left} #{expect(args.first, env, 'Int')})", "Bool"] if args.size == 1
+      when :any?
+        return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+      when :sort
+        return ["(List.mergeSort #{left} (fun a b => decide (a <= b)))", type] if args.empty?
+      when :uniq
+        return ["(List.eraseDups #{left})", type] if args.empty?
+      when :first, :last
+        return list_end(n, left) if args.empty?
+      when :[]
+        return list_index(n, left, args.first, env) if args.size == 1
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
       end

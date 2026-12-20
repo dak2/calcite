@@ -48,6 +48,21 @@ invalid = [
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map { |x| return xs }; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); y = 0; xs.map { |x| y += x }; end",
   "#: (Array[Integer]) -> Integer\ndef f(xs); xs[0]; end",
+  "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); i < xs.size ? xs[i] : 0; end",
+  "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); i >= 0 ? xs[i] : 0; end",
+  "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); i >= 0 && i <= xs.size ? xs[i] : 0; end",
+  "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); (i >= 0 && i < xs.size) ? xs[-1] : 0; end",
+  "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); return 0 if i < 0 || i >= xs.size; i -= 1; xs[i]; end",
+  "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.empty? ? 0 : ys.first; end",
+  "#: (Array[Integer]) -> Integer\ndef f(xs); xs.first; end",
+  "#: (Array[Integer]) -> Integer\ndef f(xs); xs.empty? ? xs.last : 0; end",
+  "#: (Array[Integer]) -> Integer\ndef f(xs); return 0 if xs.empty?; xs = []; xs.first; end",
+  "#: (Array[Integer]) -> Integer\ndef f(xs); return 0 if xs.empty?; xs.map { |x| x }.first; end",
+  "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); return 0 if i < 0 || i >= xs.size; xs = [1]; xs[i]; end",
+  "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); return 0 if i < 0 || i >= xs.size; xs.map { |i| xs[i] }.sum; end",
+  "def f(xs, i); i >= 0 && i < xs.size ? xs[i] : 0; end\ndef g(xs); xs[true]; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.sort(1); end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.uniq { |x| x }; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs << 1; end",
   "#: (Array[Integer]) -> bool\ndef f(xs); xs.include?(true); end",
   "#: (Array[Integer]) -> Integer\ndef f(xs); xs.sum(10); end",
@@ -147,7 +162,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -214,6 +229,12 @@ Dir.mktmpdir do |dir|
               { average: small.product(small), share: small.product(small),
                 divisible?: small.product(small), per_item: small.product(small),
                 remainder_of: small.product(small), floor_div: small.product(small) }
+            when "guarded_arrays"
+              idx = (-3..5).to_a
+              { element: lists.product(idx), head_or: lists.product(ints), last_or_zero: lists.product,
+                smallest: lists.product, largest_or: lists.product(ints), distinct_count: lists.product,
+                ascending: lists.product, distinct: lists.product, zeroth: lists.product,
+                lookup: lists.product(idx), first_distinct: lists.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end

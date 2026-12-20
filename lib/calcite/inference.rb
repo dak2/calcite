@@ -62,6 +62,12 @@ class Calcite
                when :sum, :reverse
                  equal_types(n, receiver, "List Int")
                  n.name == :sum ? "Int" : "List Int"
+               when :sort, :uniq, :first, :last, :any?
+                 equal_types(n, receiver, "List Int")
+                 %i[first last].include?(n.name) ? "Int" : n.name == :any? ? "Bool" : "List Int"
+               when :[]
+                 constrain(n, operands, [["List Int", "Int"]])
+                 "Int"
                when :!
                  equal_types(n, receiver, "Bool")
                  "Bool"
