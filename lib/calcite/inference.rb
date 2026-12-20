@@ -64,7 +64,11 @@ class Calcite
                  n.name == :sum ? "Int" : "List Int"
                when :sort, :uniq, :first, :last, :any?
                  equal_types(n, receiver, "List Int")
-                 %i[first last].include?(n.name) ? "Int" : n.name == :any? ? "Bool" : "List Int"
+                 if %i[first last].include?(n.name)
+                   "Int"
+                 else
+                   n.name == :any? ? "Bool" : "List Int"
+                 end
                when :[]
                  constrain(n, operands, [["List Int", "Int"]])
                  "Int"

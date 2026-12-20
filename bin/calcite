@@ -3,6 +3,7 @@ require "optparse"
 require "fileutils"
 require "shellwords"
 require_relative "../lib/calcite"
+require_relative "../lib/calcite/front"
 
 mode = :generate
 proof_file = nil
@@ -23,11 +24,11 @@ begin
   input, dest = ARGV
   abort "--compare and --proofs are mutually exclusive" if baseline && proof_file
   rbs = File.read(rbs_file) if rbs_file
-  compiler = Calcite.new(File.read(input), rbs: rbs)
+  compiler = Calcite.from_source(File.read(input), rbs: rbs)
   rules = compiler.definitions
   if baseline
     mode = :verify if mode == :generate
-    proofs = compiler.compare(File.read(baseline), rbs: rbs)
+    proofs = compiler.compare(Calcite::Front.load(File.read(baseline), rbs: rbs))
   else
     proofs = proof_file ? File.read(proof_file) : "import Rules\n"
     warn "No proof file supplied. Checking definitions only." if !proof_file && mode != :generate

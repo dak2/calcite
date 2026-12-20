@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# Not Prism or RBS here: Spinel has neither. Input is Front.input as JSON.
+require "json"
+require_relative "../lib/calcite"
+
+request = JSON.parse($stdin.read, max_nesting: false)
+begin
+  compiler = Calcite.new(Calcite::Ast.decode_input(request["input"]))
+  baseline = request["baseline"]
+  proofs = baseline ? compiler.compare(Calcite::Ast.decode_input(baseline)) : nil
+  puts JSON.generate({ "rules" => compiler.definitions, "proofs" => proofs, "exports" => compiler.exports })
+rescue Calcite::Error => e
+  puts JSON.generate({ "error" => e.message })
+end
