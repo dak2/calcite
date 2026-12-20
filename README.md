@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img alt="Calcite" src="docs/assets/logo-light.svg" width="360">
+  </picture>
+</p>
+
 # Calcite
 
 **See the Lean behind your Ruby.**
