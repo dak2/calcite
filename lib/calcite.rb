@@ -111,27 +111,34 @@ class Calcite
     @functions[n.name] = Function.new(n.name, env, result, code, contracts)
   end
 
-  def sequence(nodes, env)
+  def sequence(nodes, env, allow_return: true)
     n, *rest = nodes
-    if n.is_a?(Prism::LocalVariableWriteNode)
+    if n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableOperatorWriteNode)
       value, type = expression(n.value, env)
+      if n.is_a?(Prism::LocalVariableOperatorWriteNode)
+        op = n.binary_operator
+        unless env[n.name] == "Int" && type == "Int" && %i[+ - *].include?(op)
+          fail_at(n, "expected +=, -= or *= on integers")
+        end
+        value = "(#{local(n.name)} #{op} #{value})"
+      end
       return [value, type] if rest.empty?
-      body, result = sequence(rest, env.merge(n.name => type))
+      body, result = sequence(rest, env.merge(n.name => type), allow_return: allow_return)
       return ["(let #{local(n.name)} := #{value}; #{body})", result]
     end
     if n.is_a?(Prism::ReturnNode)
       args = n.arguments&.arguments || []
-      fail_at(n, "expected one final return value") unless rest.empty? && args.size == 1
+      fail_at(n, "expected one final return value") unless allow_return && rest.empty? && args.size == 1
       return expression(args.first, env)
     end
     unless rest.empty?
-      if conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
+      if allow_return && conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
          n.statements.body.first.is_a?(Prism::ReturnNode)
         return branch(n, sequence(n.statements.body, env), sequence(rest, env), env)
       end
       fail_at(n, "only assignments and return guards may precede the result")
     end
-    expression(n, env)
+    expression(n, env, tail: true)
   end
 
   def conditional?(n) = n.is_a?(Prism::IfNode) || n.is_a?(Prism::UnlessNode)
@@ -150,7 +157,7 @@ class Calcite
     code
   end
 
-  def expression(n, env)
+  def expression(n, env, tail: false)
     case n
     when Prism::IntegerNode then ["(#{n.value} : Int)", "Int"]
     when Prism::TrueNode then ["true", "Bool"]
@@ -166,15 +173,16 @@ class Calcite
     when Prism::IfNode, Prism::UnlessNode
       alt = alternative(n)
       fail_at(n, "both branches required") unless n.statements && alt && alt.statements
-      other = alt.is_a?(Prism::ElseNode) ? sequence_expr(alt.statements, env) : expression(alt, env)
-      branch(n, sequence_expr(n.statements, env), other, env)
+      other = alt.is_a?(Prism::ElseNode) ? branch_body(alt.statements, env, tail) : expression(alt, env, tail: tail)
+      branch(n, branch_body(n.statements, env, tail), other, env)
     when Prism::CallNode then call(n, env)
     else fail_at(n, "unsupported #{n.type}")
     end
   end
 
-  def sequence_expr(stmts, env)
-    # A nested return would exit the whole Ruby method.
+  def branch_body(stmts, env, tail)
+    # Branch-local bindings are safe only when no later statement can read them.
+    return sequence(stmts.body, env, allow_return: false) if tail
     fail_at(stmts, "expected a single branch expression") unless stmts.body.size == 1
     expression(stmts.body.first, env)
   end
