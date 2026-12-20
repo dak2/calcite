@@ -10,3 +10,9 @@ theorem empty_valid : valid [] = true := by
 
 theorem empty_not_overdue : overdue [] = false := by
   simp [overdue] at * <;> grind
+
+theorem empty_first_eligible (m : Int) : first_eligible [] m = none := by
+  simp [first_eligible]
+
+theorem empty_first_overdue : first_overdue [] = none := by
+  simp [first_overdue]

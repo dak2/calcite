@@ -102,7 +102,9 @@ Dir.mktmpdir do |dir|
               { tier: (ints + [2, 3, 4, 5, 6, 7]).product, priority: ints.product(bools) }
             when "blocks"
               { offset: lists.product(ints), subtotal: lists.product(ints),
-                valid: lists.product, overdue: lists.product }
+                valid: lists.product, overdue: lists.product,
+                first_eligible: lists.product(ints), first_overdue: lists.product,
+                discount_for: lists.product(ints) }
             when "arrays"
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product }
