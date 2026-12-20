@@ -1,0 +1,29 @@
+name: test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Install Lean
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain "$(cat lean-toolchain)"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      # Not a floating branch: README pins this revision as the tested one.
+      - name: Build Lydite
+        run: |
+          git clone https://github.com/dak2/lydite.git vendor/lydite
+          cd vendor/lydite
+          git checkout 981ca217a69bc26659a2e305dfd7b0d294d73bc0
+          lake build
+          echo "$PWD/.lake/build/bin" >> "$GITHUB_PATH"
+      - run: ruby test/run.rb
