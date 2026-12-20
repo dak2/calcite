@@ -8,6 +8,12 @@ def check(value, message)
 end
 
 invalid = [
+  "#: (Array[Integer]) -> Integer\ndef f(xs); xs[0]; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs << 1; end",
+  "#: (Array[Integer]) -> bool\ndef f(xs); xs.include?(true); end",
+  "#: (Array[Integer]) -> Integer\ndef f(xs); xs.sum(10); end",
+  "#: () -> Array[Integer]\ndef f; [1, false]; end",
+  "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); [*xs]; end",
   "#: (Integer) -> Integer\ndef f(x); case x; when 1; 3; end; end",
   "#: (Integer) -> Integer\ndef f(x); case x; when 1..; 3; else 0; end; end",
   "#: (Integer) -> Integer\ndef f(x); case x; when true; 3; else 0; end; end",
@@ -51,7 +57,7 @@ Dir.mktmpdir do |dir|
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/bad")
   check(!status.success? && log.include?("Proofs.lean:") && !File.exist?("#{dir}/bad/out"), log)
   puts "False contract stopped generation of Ruby"
-  %w[pricing logic integers branches cases].each do |fixture|
+  %w[pricing logic integers branches cases arrays].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     check(system(cli, "--roundtrip", src, dest), fixture)
@@ -79,6 +85,10 @@ Dir.mktmpdir do |dir|
               { adjust: ints.product(bools), scaled: ints.product }
             when "cases"
               { tier: (ints + [2, 3, 4, 5, 6, 7]).product, priority: ints.product(bools) }
+            when "arrays"
+              lists = [[], [0], [-1], [1, 1, -3], ints, [2**100, 2**100]]
+              { total: lists.product, append: lists.product(ints), backwards: lists.product,
+                contains: lists.product(ints), count: lists.product, blank: lists.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end

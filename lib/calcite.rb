@@ -2,7 +2,7 @@ require "prism"
 
 class Calcite
   class Error < StandardError; end
-  TYPES = { "Integer" => "Int", "bool" => "Bool" }.freeze
+  TYPES = { "Integer" => "Int", "bool" => "Bool", "Array[Integer]" => "List Int" }.freeze
   Function = Data.define(:name, :env, :type, :body, :contracts)
 
   def initialize(source)
@@ -79,7 +79,7 @@ class Calcite
     contracts = []
     while (comment = @comments.delete(line -= 1))
       case comment
-      when /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool)\z/
+      when /\A#:\s*\(([^()]*)\)\s*->\s*(Integer|bool|Array\[Integer\])\z/
         args, result = $1.strip, TYPES.fetch($2)
         types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
         fail_at(node, "unknown argument type") if types.include?(nil)
@@ -159,6 +159,9 @@ class Calcite
 
   def expression(n, env, tail: false)
     case n
+    when Prism::ArrayNode
+      items = n.elements.map { |item| expect(item, env, "Int") }
+      ["([#{items.join(', ')}] : List Int)", "List Int"]
     when Prism::IntegerNode then ["(#{n.value} : Int)", "Int"]
     when Prism::TrueNode then ["true", "Bool"]
     when Prism::FalseNode then ["false", "Bool"]
@@ -233,6 +236,22 @@ class Calcite
       return ["(#{n.name} #{a} #{b})", "Int"]
     end
     left, type = expression(n.receiver, env)
+    if type == "List Int"
+      case n.name
+      when :size, :length
+        return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
+      when :empty?
+        return ["(List.isEmpty #{left})", "Bool"] if args.empty?
+      when :sum
+        return ["(List.sum #{left})", "Int"] if args.empty?
+      when :reverse
+        return ["(List.reverse #{left})", type] if args.empty?
+      when :include?
+        return ["(List.contains #{left} #{expect(args.first, env, 'Int')})", "Bool"] if args.size == 1
+      when :+
+        return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
+      end
+    end
     if args.empty?
       if type == "Int"
         case n.name
