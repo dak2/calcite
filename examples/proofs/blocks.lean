@@ -16,3 +16,9 @@ theorem empty_first_eligible (m : Int) : first_eligible [] m = none := by
 
 theorem empty_first_overdue : first_overdue [] = none := by
   simp [first_overdue]
+
+theorem empty_accumulate (seed : Int) : accumulate [] seed = seed := by
+  simp [accumulate]
+
+theorem accumulate_order : accumulate [1, 2, 3] 4 = 4123 := by
+  decide
