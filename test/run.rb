@@ -1,6 +1,7 @@
 require "tmpdir"
 require "open3"
 require_relative "../lib/calcite"
+require_relative "signatures"
 
 Dir.chdir(File.expand_path("..", __dir__))
 def check(value, message)
@@ -103,7 +104,9 @@ Dir.mktmpdir do |dir|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
-    check(system(cli, "--roundtrip", "--proofs", proofs, src, dest), fixture)
+    rbs = "examples/#{fixture}.rbs"
+    options = File.exist?(rbs) ? ["--rbs", rbs] : []
+    check(system(cli, "--roundtrip", *options, "--proofs", proofs, src, dest), fixture)
     if fixture == "pricing"
       %w[Rules.lean Proofs.lean out/rules.rb out/rules.rbs].each do |file|
         check(File.read(file) == File.read("#{dest}/#{file}"), "stale #{file}")

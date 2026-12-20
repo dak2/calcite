@@ -41,6 +41,25 @@ Plain Ruby is enough when the supported operations determine the types. Calcite 
 
 For example, `price - coupon` requires integers in the supported subset. In contrast, `x + y` alone could mean addition or concatenation. Calcite reports an ambiguous parameter in this case. You can supply an explicit signature for just that method. Inferred types describe the supported subset. Review the generated signatures before relying on them for dynamically typed callers.
 
+### Resolve ambiguous types with RBS
+
+Use the standard Ruby signature format in a separate file. Only the ambiguous methods need signatures. Top-level Ruby methods belong to `class Object` in RBS. For a module such as `Invoice`, use `module Invoice` and `def self.tax: (Integer) -> Integer`.
+
+```rbs
+class Object
+  def join_label: (String, String) -> String
+  def contains_text: (String, String) -> bool
+  def characters: (String) -> Integer
+end
+```
+
+```sh
+gem install rbs -v 3.10.0  # if needed for --rbs or the full test suite
+bin/calcite --rbs examples/strings.rbs examples/strings.rb labels
+```
+
+The RBS reader supports one signature per method, required positional parameters, and the types below. It rejects mismatched owners, unknown methods, overloads, and conflicting signatures. Existing inline `#:` signatures remain optional. All example Ruby files work without comments.
+
 ## Write a Lean theorem
 
 Keep the calculation in Ruby and the properties you want to prove in Lean.

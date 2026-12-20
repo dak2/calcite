@@ -25,7 +25,7 @@ class Calcite
       @functions.each do |name, f|
         @signatures[name] = f.env.map do |key, type|
           candidates = Array(type)
-          fail_at(pending[name], "ambiguous type for #{name}.#{key}") unless candidates.one?
+          fail_at(pending[name], "ambiguous type for #{name}.#{key}. Supply a signature with --rbs FILE") unless candidates.one?
           candidates.first
         end
       end

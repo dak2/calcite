@@ -1,0 +1,4 @@
+class Object
+  def contains: (Array[Integer], Integer) -> bool
+  def count: (Array[Integer]) -> Integer
+end
