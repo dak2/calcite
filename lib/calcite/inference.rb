@@ -73,6 +73,9 @@ class Calcite
                when :sum, :reverse
                  equal_types(n, receiver, "List Int")
                  n.name == :sum ? "Int" : "List Int"
+               when :take, :drop
+                 constrain(n, operands, [["List Int", "Int"]])
+                 "List Int"
                when :sort, :uniq, :first, :last, :any?
                  equal_types(n, receiver, "List Int")
                  if %i[first last].include?(n.name)
