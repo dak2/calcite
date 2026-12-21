@@ -108,7 +108,8 @@ Dir.mktmpdir do |dir|
                 smallest_or_zero: lists.product, largest_or_zero: lists.product, range_width: lists.product,
                 lowest: lists.product, highest: lists.product,
                 qualifying: lists.product(ints), accumulate: lists.product(ints),
-                adjusted_total: lists.product(ints), scaled_sum: lists.product(ints) }
+                adjusted_total: lists.product(ints), scaled_sum: lists.product(ints),
+                affordable: lists.product(ints), settled: lists.product }
             when "arrays"
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product }

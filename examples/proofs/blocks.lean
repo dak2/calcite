@@ -40,3 +40,12 @@ theorem empty_lowest : lowest [] = none := by
 
 theorem lowest_single (x : Int) : lowest [x] = some x := by
   simp [lowest]
+
+theorem empty_affordable (b : Int) : affordable [] b = [] := by
+  simp [affordable]
+
+theorem empty_settled : settled [] = true := by
+  simp [settled]
+
+theorem affordable_single (x b : Int) (h : x ≤ b) (hz : x ≠ 0) : affordable [x] b = [x] := by
+  simp [affordable, h, hz]
