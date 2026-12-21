@@ -74,3 +74,11 @@ end
 def highest(xs)
   xs.max
 end
+
+def affordable(prices, budget)
+  prices.reject { |price| price > budget || price.zero? }
+end
+
+def settled(balances)
+  balances.none? { |x| x.negative? }
+end

@@ -445,8 +445,10 @@ class Calcite
     sum: ["map", "Int", "Int"],
     map: ["map", "Int", "List Int"],
     select: ["filter", "Bool", "List Int"],
+    reject: ["filter", "Bool", "List Int"],
     all?: ["all", "Bool", "Bool"],
     any?: ["any", "Bool", "Bool"],
+    none?: ["any", "Bool", "Bool"],
     count: ["filter", "Bool", "Int"],
     find: ["find?", "Bool", OPTION],
     detect: ["find?", "Bool", OPTION]
@@ -471,7 +473,10 @@ class Calcite
     op, expected, result = ARRAY_BLOCKS.fetch(n.name)
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
+    # Not List.partition: reject is filter with the predicate negated.
+    body = "(!#{body})" if n.name == :reject
     term = "(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))"
+    term = "(!#{term})" if n.name == :none?
     # Not List.countP: Lydite's pinned fixtures cover filter and length.
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
     term = "(List.sum #{term})" if n.name == :sum
