@@ -44,3 +44,7 @@ end
 def qualifying(xs, floor)
   xs.count { |x| x >= floor }
 end
+
+def weighted_total(xs, rate)
+  xs.sum { |x| x * rate }
+end

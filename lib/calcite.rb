@@ -442,6 +442,7 @@ class Calcite
 
   # Lean function, required block result, call result.
   ARRAY_BLOCKS = {
+    sum: ["map", "Int", "Int"],
     map: ["map", "Int", "List Int"],
     select: ["filter", "Bool", "List Int"],
     all?: ["all", "Bool", "Bool"],
@@ -473,6 +474,7 @@ class Calcite
     term = "(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))"
     # Not List.countP: Lydite's pinned fixtures cover filter and length.
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
+    term = "(List.sum #{term})" if n.name == :sum
     [term, result]
   end
 
