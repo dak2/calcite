@@ -80,13 +80,17 @@ class Calcite
                when :take, :drop
                  constrain(n, operands, [["List Int", "Int"]])
                  "List Int"
-               when :sort, :uniq, :first, :last, :any?
-                 equal_types(n, receiver, "List Int")
-                 if %i[first last].include?(n.name)
+               when :first, :last
+                 if args.empty?
+                   equal_types(n, receiver, "List Int")
                    proved_nonempty?(n.receiver) ? "Int" : OPTION
                  else
-                   n.name == :any? ? "Bool" : "List Int"
+                   constrain(n, operands, [["List Int", "Int"]])
+                   "List Int"
                  end
+               when :sort, :uniq, :any?
+                 equal_types(n, receiver, "List Int")
+                 n.name == :any? ? "Bool" : "List Int"
                when :[]
                  constrain(n, operands, [["List Int", "Int"]])
                  "Int"

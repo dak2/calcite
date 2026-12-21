@@ -56,3 +56,15 @@ def skip_total(xs, n)
   return 0 if n < 0
   xs.drop(n).sum
 end
+
+def head_n(xs, n)
+  n >= 0 ? xs.first(n) : []
+end
+
+def tail_two(xs)
+  xs.last(2)
+end
+
+def tail_n(xs, n)
+  n >= 0 ? xs.last(n) : []
+end
