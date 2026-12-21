@@ -25,3 +25,6 @@ theorem accumulate_order : accumulate [1, 2, 3] 4 = 4123 := by
 
 theorem empty_qualifying (f : Int) : qualifying [] f = 0 := by
   simp [qualifying]
+
+theorem empty_weighted_total (r : Int) : weighted_total [] r = 0 := by
+  simp [weighted_total]
