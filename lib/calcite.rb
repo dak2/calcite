@@ -540,6 +540,12 @@ class Calcite
     "(#{expect(arg, env, "Int")}).toNat"
   end
 
+  # Not List.min?: Lydite's pinned fixtures cover only a head-seeded foldl.
+  def list_extreme(n, left)
+    op = "#{n.name.capitalize}.#{n.name}"
+    ["(match #{left} with | [] => (none : Option Int) | v_head :: v_rest => some (List.foldl #{op} v_head v_rest))", OPTION]
+  end
+
   def proved_nonempty?(list)
     # sort, uniq, and reverse keep a list nonempty.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
@@ -678,9 +684,8 @@ class Calcite
       values = args.zip(f.env.values).map { |a, t| expect(a, env, t) }
       return ["(#{(["#{namespace}.«#{n.name}»"] + values).join(" ")})", f.type]
     end
-    if n.receiver.is_a?(Ast::ArrayNode) && %i[min max].include?(n.name)
+    if n.receiver.is_a?(Ast::ArrayNode) && %i[min max].include?(n.name) && n.receiver.elements.size == 2 && args.empty?
       items = n.receiver.elements
-      fail_at(n, "expected [x, y].min or [x, y].max") unless items.size == 2 && args.empty?
       a, b = items.map { |item| expect(item, env, "Int") }
       return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", "Int"]
     end
@@ -718,6 +723,8 @@ class Calcite
         return ["(List.mergeSort #{left} (fun a b => decide (a <= b)))", type] if args.empty?
       when :uniq
         return ["(List.eraseDups #{left})", type] if args.empty?
+      when :min, :max
+        return list_extreme(n, left) if args.empty?
       when :take, :drop
         return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
       when :first, :last

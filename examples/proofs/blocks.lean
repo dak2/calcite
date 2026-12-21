@@ -28,3 +28,15 @@ theorem empty_qualifying (f : Int) : qualifying [] f = 0 := by
 
 theorem empty_weighted_total (r : Int) : weighted_total [] r = 0 := by
   simp [weighted_total]
+
+theorem empty_smallest_or_zero : smallest_or_zero [] = 0 := by
+  simp [smallest_or_zero]
+
+theorem empty_range_width : range_width [] = 0 := by
+  simp [range_width]
+
+theorem empty_lowest : lowest [] = none := by
+  simp [lowest]
+
+theorem lowest_single (x : Int) : lowest [x] = some x := by
+  simp [lowest]
