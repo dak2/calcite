@@ -104,7 +104,10 @@ Dir.mktmpdir do |dir|
               { offset: lists.product(ints), subtotal: lists.product(ints),
                 valid: lists.product, overdue: lists.product,
                 first_eligible: lists.product(ints), first_overdue: lists.product,
-                discount_for: lists.product(ints), weighted_total: lists.product(ints), qualifying: lists.product(ints), accumulate: lists.product(ints),
+                discount_for: lists.product(ints), weighted_total: lists.product(ints),
+                smallest_or_zero: lists.product, largest_or_zero: lists.product, range_width: lists.product,
+                lowest: lists.product, highest: lists.product,
+                qualifying: lists.product(ints), accumulate: lists.product(ints),
                 adjusted_total: lists.product(ints), scaled_sum: lists.product(ints) }
             when "arrays"
               { total: lists.product, append: lists.product(ints), backwards: lists.product,

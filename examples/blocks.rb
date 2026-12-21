@@ -48,3 +48,29 @@ end
 def weighted_total(xs, rate)
   xs.sum { |x| x * rate }
 end
+
+def smallest_or_zero(xs)
+  low = xs.min
+  low.nil? ? 0 : low
+end
+
+def largest_or_zero(xs)
+  high = xs.max
+  return 0 if high.nil?
+  high
+end
+
+def range_width(xs)
+  low = xs.min
+  high = xs.max
+  return 0 if low.nil? || high.nil?
+  high - low
+end
+
+def lowest(xs)
+  xs.min
+end
+
+def highest(xs)
+  xs.max
+end

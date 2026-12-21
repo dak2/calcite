@@ -73,6 +73,10 @@ class Calcite
                when :sum, :reverse
                  equal_types(n, receiver, "List Int")
                  n.name == :sum ? "Int" : "List Int"
+               when :min, :max
+                 fail_at(n, "expected zero arguments") unless args.empty?
+                 equal_types(n, receiver, "List Int")
+                 OPTION
                when :take, :drop
                  constrain(n, operands, [["List Int", "Int"]])
                  "List Int"
