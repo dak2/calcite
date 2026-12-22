@@ -90,3 +90,11 @@ end
 def priciest_after_tax(xs, rate)
   xs.max_by { |x| x * rate }
 end
+
+def leading_small(xs, limit)
+  xs.take_while { |x| x < limit }
+end
+
+def after_small(xs, limit)
+  xs.drop_while { |x| x < limit }
+end
