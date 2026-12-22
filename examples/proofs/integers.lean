@@ -22,3 +22,12 @@ theorem bounded_range (x : Int) : 0 ≤ bounded x ∧ bounded x ≤ 100 := by
 
 theorem in_band_empty (x : Int) : in_band x 5 4 = false := by
   simp [in_band] at * <;> grind
+
+theorem square_negative : square (-3) = 9 := by
+  decide
+
+theorem next_after_gt (x : Int) : next_after x = x + 1 := by
+  simp [next_after] at * <;> grind
+
+theorem compound_zero : compound 0 = 1 := by
+  decide

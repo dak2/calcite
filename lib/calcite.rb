@@ -582,6 +582,14 @@ class Calcite
     fail_at(n, "unsupported Hash operation #{n.name}")
   end
 
+  # Not a negative exponent: Ruby returns a Rational. Not above 64: huge powers differ or fail in Ruby.
+  def power(n, left, exponent)
+    unless exponent.is_a?(Ast::IntegerNode) && exponent.value.between?(0, 64)
+      fail_at(n, "expected an integer literal exponent from 0 to 64")
+    end
+    ["(#{left} ^ #{exponent.value})", "Int"]
+  end
+
   # Not variable bounds in clamp: Ruby raises when the lower bound exceeds the upper one.
   def int_range(n, left, args, env)
     if n.name == :clamp
@@ -795,6 +803,8 @@ class Calcite
         case n.name
         when :even? then return ["((#{left} % 2) == 0)", "Bool"]
         when :odd? then return ["((#{left} % 2) == 1)", "Bool"]
+        when :succ then return ["(#{left} + 1)", "Int"]
+        when :pred then return ["(#{left} - 1)", "Int"]
         when :abs then return ["(let value := #{left}; if value < 0 then -value else value)", "Int"]
         when :zero? then return ["(#{left} == 0)", "Bool"]
         when :positive? then return ["(decide (#{left} > 0))", "Bool"]
@@ -816,6 +826,7 @@ class Calcite
         end
         return ["(#{left} #{op} #{coerce(n, [right, right_type], type)})", "Bool"]
       end
+      return power(n, left, args.first) if type == "Int" && n.name == :**
       right = expect(args.first, env, type)
       if type == "Int"
         return ["(#{left} #{op} #{right})", "Int"] if %w[+ - *].include?(op)

@@ -26,3 +26,15 @@ end
 def swing(x)
   x.clamp(-5, 5)
 end
+
+def square(x)
+  x ** 2
+end
+
+def next_after(x)
+  x.succ.pred.succ
+end
+
+def compound(x)
+  x ** 3 + x ** 0
+end
