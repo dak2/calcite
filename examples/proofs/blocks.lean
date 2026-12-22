@@ -49,3 +49,9 @@ theorem empty_settled : settled [] = true := by
 
 theorem affordable_single (x b : Int) (h : x ≤ b) (hz : x ≠ 0) : affordable [x] b = [x] := by
   simp [affordable, h, hz]
+
+theorem empty_closest_to (t : Int) : closest_to [] t = none := by
+  simp [closest_to]
+
+theorem closest_to_single (x t : Int) : closest_to [x] t = some x := by
+  simp [closest_to]

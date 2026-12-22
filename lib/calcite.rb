@@ -455,7 +455,9 @@ class Calcite
     none?: ["any", "Bool", "Bool"],
     count: ["filter", "Bool", "Int"],
     find: ["find?", "Bool", OPTION],
-    detect: ["find?", "Bool", OPTION]
+    detect: ["find?", "Bool", OPTION],
+    min_by: ["min_by", "Int", OPTION],
+    max_by: ["max_by", "Int", OPTION]
   }.freeze
 
   FOLDS = %i[inject reduce].freeze
@@ -479,6 +481,7 @@ class Calcite
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
     # Not List.partition: reject is filter with the predicate negated.
     body = "(!#{body})" if n.name == :reject
+    return [extreme_by(n, list, local(param.name), body), result] if %i[min_by max_by].include?(n.name)
     term = "(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))"
     term = "(!#{term})" if n.name == :none?
     # Not List.countP: Lydite's pinned fixtures cover filter and length.
@@ -599,6 +602,16 @@ class Calcite
     end
     lo, hi = args.map { |a| expect(a, env, "Int") }
     ["(decide (#{lo} <= #{left}) && decide (#{left} <= #{hi}))", "Bool"]
+  end
+
+  # Not List.min?: Lydite's pinned fixtures cover only a head-seeded foldl.
+  # Not v_ names for the fold binders: the key may read a user local with that name.
+  # Not <= or >=: a tie must keep the earlier element, as Ruby does.
+  def extreme_by(n, list, param, body)
+    cmp = n.name == :min_by ? "<" : ">"
+    key = "(fun (#{param} : Int) => #{body})"
+    step = "(fun (m_best : Int) (m_item : Int) => if (decide (#{key} m_item #{cmp} #{key} m_best)) then m_item else m_best)"
+    "(match #{list} with | [] => (none : Option Int) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))"
   end
 
   def proved_nonempty?(list)
