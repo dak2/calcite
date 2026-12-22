@@ -8,12 +8,14 @@ class Calcite
     def infer_types
       pending = @pending.dup
       @constraints = []
+      @defaultable = []
       @pending.keys.each { |name| compile_method(name) }
       propagate
-      # Not a list: a bare `a - b` stays an Int unless a constraint says otherwise.
+      # Not a list or string: a bare `a - b` or `a < b` has no evidence for either, so it stays an Int.
+      # Not every ambiguous variable: `a.include?(b)` must still ask for a signature.
       loop do
-        defaulted = @functions.values.flat_map { |f| f.env.values }.select do |type|
-          type.is_a?(Array) && type.sort == ["Int", "List Int"] && type.select! { |t| t == "Int" }
+        defaulted = @defaultable.select do |type|
+          type.size == 2 && type.include?("Int") && type.select! { |t| t == "Int" }
         end
         break if defaulted.empty?
         propagate
@@ -114,11 +116,16 @@ class Calcite
                  "Bool"
                when :-
                  constrain(n, operands, [["Int", "Int"], ["List Int", "List Int"]])
+                 @defaultable.concat(operands.grep(Array))
                  receiver
+               when :<, :>, :<=, :>=
+                 constrain(n, operands, [["Int", "Int"], ["String", "String"]])
+                 @defaultable.concat(operands.grep(Array))
+                 "Bool"
                when :&, :|
                  operands.each { |t| equal_types(n, t, "List Int") }
                  "List Int"
-               when :*, :/, :div, :%, :-@, :abs, :succ, :pred, :**, :clamp, :between?, :<, :>, :<=, :>=,
+               when :*, :/, :div, :%, :-@, :abs, :succ, :pred, :**, :clamp, :between?,
                     :even?, :odd?, :zero?, :positive?, :negative?
                  operands.each { |t| equal_types(n, t, "Int") }
                  %i[- * / div % -@ abs succ pred ** clamp].include?(n.name) ? "Int" : "Bool"

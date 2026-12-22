@@ -21,3 +21,19 @@ end
 def characters(text)
   text.size
 end
+
+def before_m(name)
+  name < "m"
+end
+
+def ordered(left, right)
+  left <= right
+end
+
+def after_m(name)
+  name > "m"
+end
+
+def at_least(name, floor)
+  name >= floor
+end

@@ -781,6 +781,8 @@ class Calcite
         return ["(String.isEmpty #{left})", "Bool"] if args.empty?
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
+      when :<, :>, :<=, :>=
+        return ["(decide (#{left} #{n.name} #{expect(args.first, env, type)}))", "Bool"] if args.size == 1
       when :start_with?, :end_with?, :include?
         op = { start_with?: "startsWith", end_with?: "endsWith", include?: "contains" }.fetch(n.name)
         return ["(String.#{op} #{left} #{expect(args.first, env, type)})", "Bool"] if args.size == 1
