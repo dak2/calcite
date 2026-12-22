@@ -9,6 +9,8 @@ class Calcite
 
   class Error < StandardError; end
   OPTION = "Option Int".freeze
+  # Not in TYPES: a table cannot be a parameter or a result.
+  TABLE = "List (Int × Int)".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
@@ -143,6 +145,7 @@ class Calcite
     if calls.empty?
       code, actual = sequence(n.body.body, env)
       fail_at(n, "expected a typed result, not nil") if actual == NIL && !result
+      fail_at(n, "a Hash cannot be returned") if actual == TABLE
       result ||= actual
       code = coerce(n, [code, actual], result)
     else
@@ -371,6 +374,7 @@ class Calcite
       # Escape controls, quotes and backslashes using Lean's fixed-width escapes.
       literal = text.gsub(/[[:cntrl:]"\\]/) { |ch| format('\\u%04x', ch.ord) }
       [%("#{literal}"), "String"]
+    when Ast::HashNode then [hash_table(n, env), TABLE]
     when Ast::ArrayNode
       items = n.elements.map { |item| expect(item, env, "Int") }
       ["([#{items.join(", ")}] : List Int)", "List Int"]
@@ -552,15 +556,21 @@ class Calcite
   end
 
   # Not Std.HashMap: the kernel cannot reduce it, so `decide` proofs fail. List.lookup computes.
-  # Not a Hash type: a literal table read in place never escapes, so Lydite needs no public Hash.
-  def hash_lookup(n, args, env)
-    pairs = n.receiver.elements.map do |pair|
+  # Not a public Hash type: a table stays inside one method, so Lydite needs no Hash.
+  def hash_table(h, env)
+    pairs = h.elements.map do |pair|
       fail_at(pair, "unsupported Hash element: expected an integer literal key => value") unless pair.is_a?(Ast::AssocNode) && pair.key.is_a?(Ast::IntegerNode)
       [pair.key.value, expect(pair.value, env, "Int")]
     end
     # Not duplicate keys: Ruby keeps the last, List.lookup keeps the first.
-    fail_at(n, "duplicate hash key") unless pairs.map(&:first).uniq.size == pairs.size
-    table = "([#{pairs.map { |k, v| "((#{k} : Int), #{v})" }.join(", ")}] : List (Int × Int))"
+    fail_at(h, "duplicate hash key") unless pairs.map(&:first).uniq.size == pairs.size
+    "([#{pairs.map { |k, v| "((#{k} : Int), #{v})" }.join(", ")}] : List (Int × Int))"
+  end
+
+  def table_local?(node, env) = node.is_a?(Ast::LocalVariableReadNode) && Array(env[node.name]) == [TABLE]
+
+  def hash_lookup(n, args, env)
+    table = n.receiver.is_a?(Ast::HashNode) ? hash_table(n.receiver, env) : local(n.receiver.name)
     case n.name
     when :[]
       return ["(List.lookup #{expect(args.first, env, "Int")} #{table})", OPTION] if args.size == 1
@@ -715,7 +725,7 @@ class Calcite
       a, b = items.map { |item| expect(item, env, "Int") }
       return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", "Int"]
     end
-    return hash_lookup(n, args, env) if n.receiver.is_a?(Ast::HashNode)
+    return hash_lookup(n, args, env) if n.receiver.is_a?(Ast::HashNode) || table_local?(n.receiver, env)
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
@@ -786,6 +796,8 @@ class Calcite
       return division(n, left, args.first, env) if type == "Int" && %i[/ div %].include?(n.name)
       op = n.name.to_s
       if %w[== !=].include?(op)
+        # Not ==: Ruby ignores Hash order, lists do not.
+        fail_at(n, "unsupported Hash comparison") if type == TABLE
         right, right_type = expression(args.first, env)
         if NULLABLE.include?(type) || NULLABLE.include?(right_type)
           return ["(#{coerce(n, [left, type], OPTION)} #{op} #{coerce(n, [right, right_type], OPTION)})", "Bool"]

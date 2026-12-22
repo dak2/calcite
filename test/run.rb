@@ -159,7 +159,9 @@ Dir.mktmpdir do |dir|
             when "tables"
               keys = (-1..5).to_a
               { rate: keys.product, known_tier?: keys.product, discount: keys.product(ints),
-                surcharge: keys.product(ints), signed: keys.product, none_found: keys.product }
+                surcharge: keys.product(ints), signed: keys.product, none_found: keys.product,
+                banded: keys.product(ints), margin: keys.product(ints),
+                tiered_total: (-1..8).to_a.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
