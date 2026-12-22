@@ -450,6 +450,8 @@ class Calcite
     map: ["map", "Int", "List Int"],
     select: ["filter", "Bool", "List Int"],
     reject: ["filter", "Bool", "List Int"],
+    take_while: ["takeWhile", "Bool", "List Int"],
+    drop_while: ["dropWhile", "Bool", "List Int"],
     all?: ["all", "Bool", "Bool"],
     any?: ["any", "Bool", "Bool"],
     none?: ["any", "Bool", "Bool"],

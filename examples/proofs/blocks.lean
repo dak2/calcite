@@ -55,3 +55,9 @@ theorem empty_closest_to (t : Int) : closest_to [] t = none := by
 
 theorem closest_to_single (x t : Int) : closest_to [x] t = some x := by
   simp [closest_to]
+
+theorem leading_small_example : leading_small [1, 2, 9, 3] 5 = [1, 2] := by
+  decide
+
+theorem after_small_example : after_small [1, 2, 9, 3] 5 = [9, 3] := by
+  decide

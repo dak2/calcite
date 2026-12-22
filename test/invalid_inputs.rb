@@ -111,6 +111,8 @@ INVALID_INPUTS = [
   "def f(xs); xs.sum { 1 }; end",
   "def f(xs); xs.min_by { |x| x > 0 }; end",
   "def f(xs); xs.min_by; end",
+  "def f(xs); xs.take_while; end",
+  "def f(xs); xs.drop_while { |x| x }; end",
   "def f(xs); xs.min_by { |x, y| x }; end",
   "def f(xs); xs.max_by(1) { |x| x }; end",
   "def f(xs); xs.sort_by { |x| x }; end",
