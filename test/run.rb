@@ -68,7 +68,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -156,6 +156,10 @@ Dir.mktmpdir do |dir|
                 same_head?: lists.product(lists), missing?: lists.product, absent?: ([nil] + ints).product,
                 increment: lists.product, share: lists.product, rank: [1, 2, 3, -1].product,
                 first_zero?: lists.product, last_index: lists.product((-1..4).to_a) }
+            when "tables"
+              keys = (-1..5).to_a
+              { rate: keys.product, known_tier?: keys.product, discount: keys.product(ints),
+                surcharge: keys.product(ints), signed: keys.product, none_found: keys.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
