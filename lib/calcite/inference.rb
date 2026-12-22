@@ -9,17 +9,14 @@ class Calcite
       pending = @pending.dup
       @constraints = []
       @pending.keys.each { |name| compile_method(name) }
+      propagate
+      # Not a list: a bare `a - b` stays an Int unless a constraint says otherwise.
       loop do
-        changed = false
-        @constraints.each do |node, vars, choices|
-          choices.select! { |row| vars.each_index.all? { |i| vars[i].include?(row[i]) } }
-          fail_at(node, "incompatible types") if choices.empty?
-          vars.each_with_index do |var, i|
-            allowed = choices.map { |row| row[i] }
-            changed = true if var.select! { |t| allowed.include?(t) }
-          end
+        defaulted = @functions.values.flat_map { |f| f.env.values }.select do |type|
+          type.is_a?(Array) && type.sort == ["Int", "List Int"] && type.select! { |t| t == "Int" }
         end
-        break unless changed
+        break if defaulted.empty?
+        propagate
       end
 
       @functions.each do |name, f|
@@ -32,6 +29,21 @@ class Calcite
       @constraints = nil
       @functions.clear
       @pending = pending
+    end
+
+    def propagate
+      loop do
+        changed = false
+        @constraints.each do |node, vars, choices|
+          choices.select! { |row| vars.each_index.all? { |i| vars[i].include?(row[i]) } }
+          fail_at(node, "incompatible types") if choices.empty?
+          vars.each_with_index do |var, i|
+            allowed = choices.map { |row| row[i] }
+            changed = true if var.select! { |t| allowed.include?(t) }
+          end
+        end
+        break unless changed
+      end
     end
 
     def constrain(node, types, choices)
@@ -97,7 +109,13 @@ class Calcite
                when :!
                  equal_types(n, receiver, "Bool")
                  "Bool"
-               when :-, :*, :/, :div, :%, :-@, :abs, :succ, :pred, :**, :clamp, :between?, :<, :>, :<=, :>=,
+               when :-
+                 constrain(n, operands, [["Int", "Int"], ["List Int", "List Int"]])
+                 receiver
+               when :&, :|
+                 operands.each { |t| equal_types(n, t, "List Int") }
+                 "List Int"
+               when :*, :/, :div, :%, :-@, :abs, :succ, :pred, :**, :clamp, :between?, :<, :>, :<=, :>=,
                     :even?, :odd?, :zero?, :positive?, :negative?
                  operands.each { |t| equal_types(n, t, "Int") }
                  %i[- * / div % -@ abs succ pred ** clamp].include?(n.name) ? "Int" : "Bool"

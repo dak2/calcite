@@ -10,3 +10,12 @@ theorem append_length (xs : List Int) (x : Int) : (Rules.append xs x).length = x
 
 theorem reverse_twice (xs : List Int) : (backwards xs).reverse = xs := by
   simp [backwards] at * <;> grind
+
+theorem excluding_removes_all : Rules.excluding [1, 2, 1, 3] [1] = [2, 3] := by
+  decide
+
+theorem shared_order : Rules.shared [3, 1, 3, 2] [2, 3] = [3, 2] := by
+  decide
+
+theorem combined_order : Rules.combined [1, 2] [2, 3, 1] = [1, 2, 3] := by
+  decide
