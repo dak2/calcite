@@ -82,3 +82,11 @@ end
 def settled(balances)
   balances.none? { |x| x.negative? }
 end
+
+def closest_to(xs, target)
+  xs.min_by { |x| (x - target).abs }
+end
+
+def priciest_after_tax(xs, rate)
+  xs.max_by { |x| x * rate }
+end
