@@ -23,6 +23,7 @@ class Calcite
       def subsequent = @fields["subsequent"]
       def else_clause = @fields["else_clause"]
       def value = @fields["value"]
+      def key = @fields["key"]
       def left = @fields["left"]
       def right = @fields["right"]
       def conditions = @fields["conditions"]
@@ -60,6 +61,8 @@ class Calcite
     class IntegerNode < Node; end
     class StringNode < Node; end
     class ArrayNode < Node; end
+    class HashNode < Node; end
+    class AssocNode < Node; end
     class NilNode < Node; end
     class TrueNode < Node; end
     class FalseNode < Node; end
@@ -93,6 +96,8 @@ class Calcite
       when "IntegerNode" then IntegerNode.new(type, line, column, fields)
       when "StringNode" then StringNode.new(type, line, column, fields)
       when "ArrayNode" then ArrayNode.new(type, line, column, fields)
+      when "HashNode" then HashNode.new(type, line, column, fields)
+      when "AssocNode" then AssocNode.new(type, line, column, fields)
       when "NilNode" then NilNode.new(type, line, column, fields)
       when "TrueNode" then TrueNode.new(type, line, column, fields)
       when "FalseNode" then FalseNode.new(type, line, column, fields)

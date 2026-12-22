@@ -551,6 +551,27 @@ class Calcite
     ["(match #{left} with | [] => (none : Option Int) | v_head :: v_rest => some (List.foldl #{op} v_head v_rest))", OPTION]
   end
 
+  # Not Std.HashMap: the kernel cannot reduce it, so `decide` proofs fail. List.lookup computes.
+  # Not a Hash type: a literal table read in place never escapes, so Lydite needs no public Hash.
+  def hash_lookup(n, args, env)
+    pairs = n.receiver.elements.map do |pair|
+      fail_at(pair, "unsupported Hash element: expected an integer literal key => value") unless pair.is_a?(Ast::AssocNode) && pair.key.is_a?(Ast::IntegerNode)
+      [pair.key.value, expect(pair.value, env, "Int")]
+    end
+    # Not duplicate keys: Ruby keeps the last, List.lookup keeps the first.
+    fail_at(n, "duplicate hash key") unless pairs.map(&:first).uniq.size == pairs.size
+    table = "([#{pairs.map { |k, v| "((#{k} : Int), #{v})" }.join(", ")}] : List (Int × Int))"
+    case n.name
+    when :[]
+      return ["(List.lookup #{expect(args.first, env, "Int")} #{table})", OPTION] if args.size == 1
+    when :fetch
+      return ["((List.lookup #{expect(args.first, env, "Int")} #{table}).getD #{expect(args[1], env, "Int")})", "Int"] if args.size == 2
+    when :key?
+      return ["((List.lookup #{expect(args.first, env, "Int")} #{table}).isSome)", "Bool"] if args.size == 1
+    end
+    fail_at(n, "unsupported Hash operation #{n.name}")
+  end
+
   def proved_nonempty?(list)
     # sort, uniq, and reverse keep a list nonempty.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
@@ -694,6 +715,7 @@ class Calcite
       a, b = items.map { |item| expect(item, env, "Int") }
       return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", "Int"]
     end
+    return hash_lookup(n, args, env) if n.receiver.is_a?(Ast::HashNode)
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
