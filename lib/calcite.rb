@@ -582,6 +582,17 @@ class Calcite
     fail_at(n, "unsupported Hash operation #{n.name}")
   end
 
+  # Not variable bounds in clamp: Ruby raises when the lower bound exceeds the upper one.
+  def int_range(n, left, args, env)
+    if n.name == :clamp
+      lo, hi = args.map { |a| a.is_a?(Ast::IntegerNode) ? a.value : fail_at(a, "expected an integer literal bound") }
+      fail_at(n, "expected a lower bound not above the upper bound") if lo > hi
+      return ["(Min.min (Max.max #{left} (#{lo} : Int)) (#{hi} : Int))", "Int"]
+    end
+    lo, hi = args.map { |a| expect(a, env, "Int") }
+    ["(decide (#{lo} <= #{left}) && decide (#{left} <= #{hi}))", "Bool"]
+  end
+
   def proved_nonempty?(list)
     # sort, uniq, and reverse keep a list nonempty.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
@@ -742,6 +753,7 @@ class Calcite
         return ["(String.#{op} #{left} #{expect(args.first, env, type)})", "Bool"] if args.size == 1
       end
     end
+    return int_range(n, left, args, env) if type == "Int" && %i[clamp between?].include?(n.name) && args.size == 2
     if type == "List Int"
       case n.name
       when :size, :length

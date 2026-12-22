@@ -16,3 +16,9 @@ theorem distance_nonnegative (x : Int) : distance x ≥ 0 := by
 
 theorem sign_zero (x : Int) : sign x = 0 ↔ x = 0 := by
   simp [sign] at * <;> grind
+
+theorem bounded_range (x : Int) : 0 ≤ bounded x ∧ bounded x ≤ 100 := by
+  simp [bounded, Min.min, Max.max] at * <;> grind
+
+theorem in_band_empty (x : Int) : in_band x 5 4 = false := by
+  simp [in_band] at * <;> grind
