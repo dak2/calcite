@@ -97,10 +97,10 @@ class Calcite
                when :!
                  equal_types(n, receiver, "Bool")
                  "Bool"
-               when :-, :*, :/, :div, :%, :-@, :abs, :<, :>, :<=, :>=,
+               when :-, :*, :/, :div, :%, :-@, :abs, :clamp, :between?, :<, :>, :<=, :>=,
                     :even?, :odd?, :zero?, :positive?, :negative?
                  operands.each { |t| equal_types(n, t, "Int") }
-                 %i[- * / div % -@ abs].include?(n.name) ? "Int" : "Bool"
+                 %i[- * / div % -@ abs clamp].include?(n.name) ? "Int" : "Bool"
                else
                  fail_at(n, "unsupported operation #{n.name}")
                end
