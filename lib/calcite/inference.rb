@@ -92,6 +92,9 @@ class Calcite
                when :take, :drop
                  constrain(n, operands, [["List Int", "Int"]])
                  "List Int"
+               when :rotate
+                 args.empty? ? equal_types(n, receiver, "List Int") : constrain(n, operands, [["List Int", "Int"]])
+                 "List Int"
                when :first, :last
                  if args.empty?
                    equal_types(n, receiver, "List Int")

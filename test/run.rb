@@ -153,7 +153,8 @@ Dir.mktmpdir do |dir|
                 ascending: lists.product, distinct: lists.product, zeroth: lists.product,
                 lookup: lists.product(idx), first_distinct: lists.product,
                 head_two: lists.product, top: lists.product(idx), skip_total: lists.product(idx),
-                head_n: lists.product(idx), tail_two: lists.product, tail_n: lists.product(idx) }
+                head_n: lists.product(idx), tail_two: lists.product, tail_n: lists.product(idx),
+                spin: lists.product(idx), next_in_line: lists.product }
             when "nullable"
               { cheapest: lists.product, newest: lists.product, head_or: lists.product(ints),
                 positive_or_nil: ints.product, label: lists.product, unwrap_or: ([nil] + ints).product(ints),
