@@ -7,3 +7,7 @@ theorem join_length (a b : String) : (join_label a b).length = a.length + b.leng
 
 theorem display_nonempty (s : String) : (display_label s).isEmpty = false := by
   simp [display_label] at * <;> grind
+
+theorem before_m_example : before_m "alice" = true := by decide
+
+theorem ordered_reflexive : ordered "ab" "ab" = true := by decide

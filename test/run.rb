@@ -125,7 +125,8 @@ Dir.mktmpdir do |dir|
               texts = ["", "a", "ab", "cab", "café", "é", "e\u0301", "🔷", "a\0b", "\"\\\n"]
               pairs = texts.product(texts)
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
-                contains_text: pairs, quote: texts.product, characters: texts.product }
+                contains_text: pairs, quote: texts.product, characters: texts.product,
+                before_m: texts.product, ordered: pairs, after_m: texts.product, at_least: pairs }
             when "helpers"
               { delivery: ints.product(bools), free?: ints.product(bools), qualified?: ints.product }
             when "invoice"
