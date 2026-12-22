@@ -17,3 +17,7 @@ theorem tail_two_long : tail_two [1, 2, 3] = [2, 3] := by decide
 
 theorem tail_n_zero (xs : List Int) : tail_n xs 0 = [] := by
   simp [tail_n]
+
+theorem next_in_line_example : next_in_line [1, 2, 3] = [2, 3, 1] := by decide
+
+theorem spin_example : spin [1, 2, 3] 4 = [2, 3, 1] := by decide

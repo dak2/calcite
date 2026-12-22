@@ -809,6 +809,8 @@ class Calcite
         return list_extreme(n, left) if args.empty?
       when :take, :drop
         return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
+      when :rotate
+        return ["(List.rotateLeft #{left} #{args.empty? ? 1 : list_count(args.first, env)})", type] if args.size <= 1
       when :first, :last
         return list_end(n, left) if args.empty?
         # Not List.takeLast: Lydite's pinned fixtures cover take, drop and length.

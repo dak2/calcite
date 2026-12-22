@@ -68,3 +68,11 @@ end
 def tail_n(xs, n)
   n >= 0 ? xs.last(n) : []
 end
+
+def spin(xs, n)
+  n >= 0 ? xs.rotate(n) : xs
+end
+
+def next_in_line(xs)
+  xs.rotate
+end
