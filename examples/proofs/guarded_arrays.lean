@@ -10,3 +10,10 @@ theorem head_two_short : head_two [5] = [5] := by decide
 
 theorem skip_total_negative (xs : List Int) : skip_total xs (-1) = 0 := by
   simp [skip_total]
+
+theorem tail_two_short : tail_two [5] = [5] := by decide
+
+theorem tail_two_long : tail_two [1, 2, 3] = [2, 3] := by decide
+
+theorem tail_n_zero (xs : List Int) : tail_n xs 0 = [] := by
+  simp [tail_n]

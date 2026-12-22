@@ -734,6 +734,12 @@ class Calcite
         return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
       when :first, :last
         return list_end(n, left) if args.empty?
+        # Not List.takeLast: Lydite's pinned fixtures cover take, drop and length.
+        if args.size == 1
+          count = list_count(args.first, env)
+          return ["(List.take #{count} #{left})", type] if n.name == :first
+          return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
+        end
       when :[]
         return list_index(n, left, args.first, env) if args.size == 1
       when :+
