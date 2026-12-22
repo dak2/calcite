@@ -21,3 +21,33 @@ end
 def blank(values)
   values == []
 end
+
+#: (Array[Integer], Array[Integer]) -> Array[Integer]
+def excluding(values, banned)
+  values - banned
+end
+
+def excluding_zero(values)
+  values - [0]
+end
+
+def shared(left, right)
+  left & right
+end
+
+def combined(left, right)
+  left | right
+end
+
+#: (Array[Integer], Integer) -> Array[Integer]
+def minus_item(xs, m_item)
+  xs - [m_item]
+end
+
+def extended_without(xs)
+  (xs + [1]) - xs
+end
+
+def without_extended(xs)
+  xs - (xs + [1])
+end

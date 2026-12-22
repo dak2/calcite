@@ -616,6 +616,16 @@ class Calcite
     "(match #{list} with | [] => (none : Option Int) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))"
   end
 
+  # Not List.diff or Array.inter: element order and duplicates must match Ruby (first occurrences, left order).
+  def list_set_operation(n, left, right)
+    term = case n.name
+           when :- then "(List.filter (fun (m_item : Int) => !(List.contains #{right} m_item)) #{left})"
+           when :& then "(List.eraseDups (List.filter (fun (m_item : Int) => List.contains #{right} m_item) #{left}))"
+           else "(List.eraseDups (#{left} ++ #{right}))"
+           end
+    [term, "List Int"]
+  end
+
   def proved_nonempty?(list)
     # sort, uniq, and reverse keep a list nonempty.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
@@ -811,6 +821,8 @@ class Calcite
         return list_index(n, left, args.first, env) if args.size == 1
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
+      when :-, :&, :|
+        return list_set_operation(n, left, expect(args.first, env, type)) if args.size == 1
       end
     end
     if args.empty?
