@@ -111,6 +111,9 @@ class Calcite
                when :[]
                  constrain(n, operands, [["List Int", "Int"]])
                  "Int"
+               when :to_s
+                 equal_types(n, receiver, "Int")
+                 "String"
                when :!
                  equal_types(n, receiver, "Bool")
                  "Bool"

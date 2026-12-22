@@ -37,3 +37,11 @@ end
 def at_least(name, floor)
   name >= floor
 end
+
+def price_label(name, cents)
+  name + ": " + cents.to_s
+end
+
+def digits(n)
+  n.to_s.length
+end
