@@ -51,3 +51,7 @@ end
 def without_extended(xs)
   xs - (xs + [1])
 end
+
+def total_with(xs, start)
+  xs.sum(start)
+end

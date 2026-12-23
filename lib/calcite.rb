@@ -899,6 +899,7 @@ class Calcite
         return ["(List.isEmpty #{left})", "Bool"] if args.empty?
       when :sum
         return ["(List.sum #{left})", "Int"] if args.empty?
+        return ["(#{expect(args.first, env, "Int")} + (List.sum #{left}))", "Int"] if args.size == 1
       when :reverse
         return ["(List.reverse #{left})", type] if args.empty?
       when :include?
