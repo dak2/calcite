@@ -517,6 +517,11 @@ class Calcite
   end
 
   # Lean function, required block result, call result.
+  # Not List.idxOf alone: it returns the length for a missing item, but Ruby gives nil.
+  def list_index_of(left, item)
+    ["(let list := #{left}; let item := #{item}; if List.contains list item then some (Int.ofNat (List.idxOf item list)) else (none : Option Int))", OPTION]
+  end
+
   ARRAY_BLOCKS = {
     sum: ["map", "Int", "Int"],
     map: ["map", "Int", "List Int"],
@@ -895,6 +900,10 @@ class Calcite
         return ["(List.reverse #{left})", type] if args.empty?
       when :include?
         return ["(List.contains #{left} #{expect(args.first, env, "Int")})", "Bool"] if args.size == 1
+      when :count
+        return ["(Int.ofNat (List.count #{expect(args.first, env, "Int")} #{left}))", "Int"] if args.size == 1
+      when :index
+        return list_index_of(left, expect(args.first, env, "Int")) if args.size == 1
       when :any?
         return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
       when :sort

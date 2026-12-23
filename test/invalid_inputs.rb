@@ -206,7 +206,6 @@ INVALID_INPUTS = [
   "def f(xs); xs.take(true); end",
   "def f(xs); xs.take(1) { |x| x }; end",
   "def f(xs); xs.count; end",
-  "def f(xs); xs.count(3); end",
   "def f(xs); xs.count(3) { |x| x > 0 }; end",
   "def f(xs); xs.count { |x| x }; end",
   "def f(xs); xs.count { |x, y| x > 0 }; end",

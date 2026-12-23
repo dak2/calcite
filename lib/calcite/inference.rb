@@ -78,6 +78,10 @@ class Calcite
                when :include?
                  constrain(n, operands, [["String", "String"], ["List Int", "Int"]])
                  "Bool"
+               when :count, :index
+                 fail_at(n, "expected one argument") unless args.size == 1
+                 constrain(n, operands, [["List Int", "Int"]])
+                 n.name == :count ? "Int" : OPTION
                when :length, :size, :empty?
                  constrain(n, operands, [["String"], ["List Int"]])
                  n.name == :empty? ? "Bool" : "Int"

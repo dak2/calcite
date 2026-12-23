@@ -61,3 +61,12 @@ theorem leading_small_example : leading_small [1, 2, 9, 3] 5 = [1, 2] := by
 
 theorem after_small_example : after_small [1, 2, 9, 3] 5 = [9, 3] := by
   decide
+
+theorem occurrences_example : occurrences [1, 2, 1] 1 = 2 := by
+  decide
+
+theorem position_first : position [4, 7, 7] 7 = some 1 := by
+  decide
+
+theorem position_missing : position [4, 7] 5 = none := by
+  decide
