@@ -834,6 +834,7 @@ class Calcite
         case n.name
         when :even? then return ["((#{left} % 2) == 0)", "Bool"]
         when :odd? then return ["((#{left} % 2) == 1)", "Bool"]
+        when :to_s then return ["(toString #{left})", "String"]
         when :succ then return ["(#{left} + 1)", "Int"]
         when :pred then return ["(#{left} - 1)", "Int"]
         when :abs then return ["(let value := #{left}; if value < 0 then -value else value)", "Int"]

@@ -11,3 +11,7 @@ theorem display_nonempty (s : String) : (display_label s).isEmpty = false := by
 theorem before_m_example : before_m "alice" = true := by decide
 
 theorem ordered_reflexive : ordered "ab" "ab" = true := by decide
+
+theorem price_label_example : price_label "tea" 250 = "tea: 250" := by decide
+
+theorem price_label_negative : price_label "gap" (-3) = "gap: -3" := by decide
