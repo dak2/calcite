@@ -127,7 +127,8 @@ Dir.mktmpdir do |dir|
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
                 before_m: texts.product, ordered: pairs, after_m: texts.product, at_least: pairs,
-                price_label: texts.product(ints), digits: ints.product }
+                price_label: texts.product(ints), digits: ints.product,
+                receipt: texts.product(ints), plain_quote: texts.product, empty_text: [[]] }
             when "helpers"
               { delivery: ints.product(bools), free?: ints.product(bools), qualified?: ints.product }
             when "invoice"

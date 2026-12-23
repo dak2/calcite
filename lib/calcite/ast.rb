@@ -28,6 +28,7 @@ class Calcite
       def right = @fields["right"]
       def conditions = @fields["conditions"]
       def elements = @fields["elements"]
+      def parts = @fields["parts"]
       def parameters = @fields["parameters"]
       def requireds = @fields["requireds"]
       def locals = @fields["locals"]
@@ -60,6 +61,8 @@ class Calcite
     class StatementsNode < Node; end
     class IntegerNode < Node; end
     class StringNode < Node; end
+    class InterpolatedStringNode < Node; end
+    class EmbeddedStatementsNode < Node; end
     class ArrayNode < Node; end
     class HashNode < Node; end
     class AssocNode < Node; end
@@ -95,6 +98,8 @@ class Calcite
       when "StatementsNode" then StatementsNode.new(type, line, column, fields)
       when "IntegerNode" then IntegerNode.new(type, line, column, fields)
       when "StringNode" then StringNode.new(type, line, column, fields)
+      when "InterpolatedStringNode" then InterpolatedStringNode.new(type, line, column, fields)
+      when "EmbeddedStatementsNode" then EmbeddedStatementsNode.new(type, line, column, fields)
       when "ArrayNode" then ArrayNode.new(type, line, column, fields)
       when "HashNode" then HashNode.new(type, line, column, fields)
       when "AssocNode" then AssocNode.new(type, line, column, fields)

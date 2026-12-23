@@ -45,3 +45,15 @@ end
 def digits(n)
   n.to_s.length
 end
+
+def receipt(name, cents)
+  "#{name}: #{cents} (#{cents.abs})"
+end
+
+def plain_quote(text)
+  "<#{text}>"
+end
+
+def empty_text
+  "#{"a"}#{"b"}"
+end

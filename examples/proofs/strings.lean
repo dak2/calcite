@@ -15,3 +15,7 @@ theorem ordered_reflexive : ordered "ab" "ab" = true := by decide
 theorem price_label_example : price_label "tea" 250 = "tea: 250" := by decide
 
 theorem price_label_negative : price_label "gap" (-3) = "gap: -3" := by decide
+
+theorem receipt_example : receipt "tea" (-250) = "tea: -250 (250)" := by decide
+
+theorem plain_quote_example : plain_quote "x" = "<x>" := by decide
