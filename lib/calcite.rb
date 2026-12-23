@@ -315,6 +315,8 @@ class Calcite
     param = counted_param(n.block)
     stmts = n.block.body&.body
     fail_at(n.block, "expected a loop body") unless stmts && !stmts.empty?
+    # Not a fresh name: an inner `__index` would hide the hidden counter.
+    fail_at(n.block, "unsupported identifier __index") if stmts.any? { |s| rebinds?(s, :__index) || rebinds?(s, :__limit) }
     fail_at(n.block, "expected an unshadowed block parameter") if param && counted_conflict?(stmts, param)
     first = expect(n.receiver, env, "Int")
     limit = n.name == :times ? first : expect(args.first, env, "Int")
@@ -340,6 +342,7 @@ class Calcite
     fail_at(block, "expected one explicit block parameter") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
     only = params.parameters&.requireds
     fail_at(block, "expected one explicit block parameter") unless only&.size == 1 && params.parameters.children == only
+    fail_at(block, "expected one explicit block parameter") unless only.first.is_a?(Ast::RequiredParameterNode)
     only.first.name
   end
 
