@@ -95,7 +95,7 @@ Dir.mktmpdir do |dir|
                 checkout: ints.product(ints, bools) }
             when "integers"
               { net: ints.product(ints), cap: ints.product(ints), distance: ints.product,
-                sign: ints.product, square: ints.product, next_after: ints.product,
+                sign: ints.product, common_step: ints.product(ints), shared_cycle: ints.product(ints), square: ints.product, next_after: ints.product,
                 compound: ints.product, bounded: ints.product, swing: ints.product, in_band: ints.product(ints, ints) }
             when "branches"
               { adjust: ints.product(bools), scaled: ints.product }

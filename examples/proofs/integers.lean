@@ -31,3 +31,7 @@ theorem next_after_gt (x : Int) : next_after x = x + 1 := by
 
 theorem compound_zero : compound 0 = 1 := by
   decide
+
+theorem common_step_example : common_step 12 (-18) = 6 := by decide
+
+theorem shared_cycle_example : shared_cycle 4 6 = 12 := by decide
