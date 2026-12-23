@@ -61,3 +61,44 @@ def grouped_steps(n)
   end
   i
 end
+
+def times_total(n)
+  total = 0
+  n.times { |i| total += i }
+  total
+end
+
+def stride_cost(count, unit)
+  cost = 0
+  count.times do
+    cost += unit
+    cost *= 1
+  end
+  cost
+end
+
+def range_sum(low, high)
+  total = 0
+  low.upto(high) { |i| total += i * i }
+  total
+end
+
+def countdown_total(start)
+  total = 0
+  start.downto(1) { |i| total += i }
+  total
+end
+
+def shadow_total(n)
+  i = 100
+  total = 0
+  n.times { |i| total += i }
+  total + i
+end
+
+def two_passes(n)
+  total = 0
+  n.times { |i| total += i }
+  n.times { |j| total += j * 2 }
+  total
+end

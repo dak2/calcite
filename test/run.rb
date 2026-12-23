@@ -143,7 +143,9 @@ Dir.mktmpdir do |dir|
               small = (-3..12).to_a
               { triangle: small.product, countdown_product: small.product,
                 stride_sum: small.product, doubled_total: small.product(small).map { |a, _| [a % 8] }.uniq,
-                doubled_total_loop1: small.product, first_steps: small.product, grouped_steps: small.product }
+                doubled_total_loop1: small.product, first_steps: small.product, grouped_steps: small.product,
+                times_total: small.product, stride_cost: small.product(small), range_sum: small.product(small),
+                countdown_total: small.product, shadow_total: small.product, two_passes: small.product }
             when "guarded_division"
               small = (-7..7).to_a
               { average: small.product(small), share: small.product(small),

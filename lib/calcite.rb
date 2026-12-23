@@ -211,6 +211,14 @@ class Calcite
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(match #{call} with | #{pattern} => #{body})", result]
     end
+    if counted_loop?(n)
+      fail_at(n, "expected a result after the loop") if rest.empty?
+      setup, loop, scope = counted_loop(n, env)
+      call, names = loop_call(loop, scope)
+      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return) }
+      pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
+      return ["(#{setup} (match #{call} with | #{pattern} => #{body}))", result]
+    end
     if n.is_a?(Ast::LocalVariableWriteNode) || n.is_a?(Ast::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
       return [value, type] if rest.empty?
@@ -290,6 +298,69 @@ class Calcite
     code = "(if #{test} then (#{steps.join(" ")} #{again}) else #{state})"
     @helpers[@current] << Function.new(helper, env, type, code, measure)
     [call.sub("__LOOP__", helper), names]
+  end
+
+  COUNTED = { times: [:<, :+, 0], upto: [:<=, :+, 1], downto: [:>=, :-, 1] }.freeze
+
+  def counted_loop?(n) = n.is_a?(Ast::CallNode) && COUNTED.key?(n.name) && n.block.is_a?(Ast::BlockNode)
+
+  # Not a new loop form: `n.times { |i| ... }` becomes a while loop over hidden
+  # locals, so the termination proof and helper reuse the while path.
+  # Not the block parameter as a local: it is block-scoped, so it is renamed.
+  def counted_loop(n, env)
+    _, step, argc = COUNTED.fetch(n.name)
+    args = n.arguments&.arguments || []
+    fail_at(n, "expected #{argc} argument#{"s" unless argc == 1}") unless n.receiver && args.size == argc
+    fail_at(n, "unsupported identifier __index") if env.key?(:__index) || env.key?(:__limit)
+    param = counted_param(n.block)
+    stmts = n.block.body&.body
+    fail_at(n.block, "expected a loop body") unless stmts && !stmts.empty?
+    fail_at(n.block, "expected an unshadowed block parameter") if param && counted_conflict?(stmts, param)
+    first = expect(n.receiver, env, "Int")
+    limit = n.name == :times ? first : expect(args.first, env, "Int")
+    start = n.name == :times ? "(0 : Int)" : first
+    cmp = COUNTED.fetch(n.name).first
+    body = param ? rename_reads(stmts, param, :__index) : stmts
+    read = ->(name) { Ast.build("LocalVariableReadNode", n.line, n.column, { "name" => name }) }
+    test = Ast.build("CallNode", n.line, n.column,
+                     { "name" => cmp, "receiver" => read.call(:__index),
+                       "arguments" => Ast.build("ArgumentsNode", n.line, n.column, { "arguments" => [read.call(:__limit)] }) })
+    one = Ast.build("IntegerNode", n.line, n.column, { "value" => 1 })
+    bump = Ast.build("LocalVariableOperatorWriteNode", n.line, n.column,
+                     { "name" => :__index, "binary_operator" => step, "value" => one })
+    block = Ast.build("StatementsNode", n.line, n.column, { "body" => body + [bump] })
+    loop = Ast.build("WhileNode", n.line, n.column, { "predicate" => test, "statements" => block })
+    setup = "let #{local(:__index)} := #{start}; let #{local(:__limit)} := #{limit};"
+    [setup, loop, env.merge(__index: "Int", __limit: "Int")]
+  end
+
+  def counted_param(block)
+    params = block.parameters
+    return unless params
+    fail_at(block, "expected one explicit block parameter") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
+    only = params.parameters&.requireds
+    fail_at(block, "expected one explicit block parameter") unless only&.size == 1 && params.parameters.children == only
+    only.first.name
+  end
+
+  # Not a rename through a block that rebinds the name, or past an assignment to it: both would change which variable the body means.
+  def counted_conflict?(stmts, name)
+    stmts.any? { |s| rebinds?(s, name) }
+  end
+
+  def rebinds?(node, name)
+    return true if node.is_a?(Ast::RequiredParameterNode) && node.name == name
+    return true if (node.is_a?(Ast::LocalVariableWriteNode) || node.is_a?(Ast::LocalVariableOperatorWriteNode)) && node.name == name
+    node.children.any? { |child| rebinds?(child, name) }
+  end
+
+  def rename_reads(node, from, to)
+    return node.map { |item| rename_reads(item, from, to) } if node.is_a?(Array)
+    return node unless node.is_a?(Ast::Node)
+    fields = {}
+    node.fields.each { |key, value| fields[key] = rename_reads(value, from, to) }
+    fields["name"] = to if node.is_a?(Ast::LocalVariableReadNode) && node.name == from
+    node.class.new(node.type, node.line, node.column, fields)
   end
 
   # One conjunct must compare a variable that moves by a literal toward a fixed
