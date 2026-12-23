@@ -98,3 +98,11 @@ end
 def after_small(xs, limit)
   xs.drop_while { |x| x < limit }
 end
+
+def occurrences(xs, m_item)
+  xs.count(m_item)
+end
+
+def position(xs, m_item)
+  xs.index(m_item)
+end
