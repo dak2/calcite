@@ -374,6 +374,7 @@ class Calcite
       # Escape controls, quotes and backslashes using Lean's fixed-width escapes.
       literal = text.gsub(/[[:cntrl:]"\\]/) { |ch| format('\\u%04x', ch.ord) }
       [%("#{literal}"), "String"]
+    when Ast::InterpolatedStringNode then interpolation(n, env)
     when Ast::HashNode then [hash_table(n, env), TABLE]
     when Ast::ArrayNode
       items = n.elements.map { |item| expect(item, env, "Int") }
@@ -558,6 +559,28 @@ class Calcite
   def list_extreme(n, left)
     op = "#{n.name.capitalize}.#{n.name}"
     ["(match #{left} with | [] => (none : Option Int) | v_head :: v_rest => some (List.foldl #{op} v_head v_rest))", OPTION]
+  end
+
+  # Not nil, Bool or Array parts: only Integer and String have a verified toString match.
+  def interpolation(n, env)
+    parts = n.parts.map do |part|
+      next expression(part, env).first if part.is_a?(Ast::StringNode)
+      fail_at(part, "unsupported interpolated part") unless part.is_a?(Ast::EmbeddedStatementsNode)
+      body = part.statements&.body
+      fail_at(part, "expected one expression in the interpolation") unless body&.size == 1
+      embedded(part, expression(body.first, env))
+    end
+    [parts.empty? ? '""' : "(#{parts.join(" ++ ")})", "String"]
+  end
+
+  def embedded(part, (code, type))
+    if @constraints
+      constrain(part, [type], [["Int"], ["String"]])
+      return ""
+    end
+    return "(toString #{code})" if type == "Int"
+    return code if type == "String"
+    fail_at(part, "expected an Integer or String in the interpolation")
   end
 
   # Not Std.HashMap: the kernel cannot reduce it, so `decide` proofs fail. List.lookup computes.

@@ -2,6 +2,8 @@ class Object
   def join_label: (String, String) -> String
   def contains_text: (String, String) -> bool
   def characters: (String) -> Integer
+  def receipt: (String, Integer) -> String
+  def plain_quote: (String) -> String
   def ordered: (String, String) -> bool
   def at_least: (String, String) -> bool
 end
