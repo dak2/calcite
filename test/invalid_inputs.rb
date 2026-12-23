@@ -155,6 +155,8 @@ INVALID_INPUTS = [
   "def f(n); t = 0; n.times { |i, j| t += i }; t; end",
   "def f(n); t = 0; n.times { |i| break }; t; end",
   "def f(n); t = 0; n.times { |i| __index = 1 }; t; end",
+  "def f(n); t = 0; n.times { |i| t += [7].sum { |__index| i } }; t; end",
+  "def f(n); i = 100; n.times { |(i, j)| i = 2 }; i; end",
   "def f(n); t = 0; n.times { |i| __limit = 1 }; t; end",
   "def f(n); __index = 0; t = 0; n.times { |i| t += i }; t; end",
   "def f(n); t = 0; while t < n; n.times { |i| t += i }; t += 1; end; t; end",
