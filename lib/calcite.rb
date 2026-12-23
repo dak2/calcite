@@ -859,6 +859,9 @@ class Calcite
         return ["(#{left} #{op} #{coerce(n, [right, right_type], type)})", "Bool"]
       end
       return power(n, left, args.first) if type == "Int" && n.name == :**
+      if type == "Int" && %i[gcd lcm].include?(n.name)
+        return ["(Int.ofNat (Int.#{n.name} #{left} #{expect(args.first, env, type)}))", "Int"]
+      end
       right = expect(args.first, env, type)
       if type == "Int"
         return ["(#{left} #{op} #{right})", "Int"] if %w[+ - *].include?(op)

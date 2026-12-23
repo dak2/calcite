@@ -38,3 +38,11 @@ end
 def compound(x)
   x ** 3 + x ** 0
 end
+
+def common_step(a, b)
+  a.gcd(b)
+end
+
+def shared_cycle(a, b)
+  a.lcm(b)
+end

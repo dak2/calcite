@@ -128,10 +128,10 @@ class Calcite
                when :&, :|
                  operands.each { |t| equal_types(n, t, "List Int") }
                  "List Int"
-               when :*, :/, :div, :%, :-@, :abs, :succ, :pred, :**, :clamp, :between?,
+               when :*, :/, :div, :%, :-@, :abs, :succ, :pred, :**, :gcd, :lcm, :clamp, :between?,
                     :even?, :odd?, :zero?, :positive?, :negative?
                  operands.each { |t| equal_types(n, t, "Int") }
-                 %i[- * / div % -@ abs succ pred ** clamp].include?(n.name) ? "Int" : "Bool"
+                 %i[- * / div % -@ abs succ pred ** gcd lcm clamp].include?(n.name) ? "Int" : "Bool"
                else
                  fail_at(n, "unsupported operation #{n.name}")
                end
