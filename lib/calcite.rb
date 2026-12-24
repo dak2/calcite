@@ -538,6 +538,8 @@ class Calcite
     count: ["filter", "Bool", "Int"],
     find: ["find?", "Bool", OPTION],
     detect: ["find?", "Bool", OPTION],
+    find_index: ["findIdx?", "Bool", OPTION],
+    index: ["findIdx?", "Bool", OPTION],
     min_by: ["min_by", "Int", OPTION],
     max_by: ["max_by", "Int", OPTION]
   }.freeze
@@ -569,6 +571,8 @@ class Calcite
     # Not List.countP: Lydite's pinned fixtures cover filter and length.
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
     term = "(List.sum #{term})" if n.name == :sum
+    # Not a Nat result: Ruby's index is an Integer, and Rules has no Option Nat.
+    term = "(Option.map Int.ofNat #{term})" if %i[find_index index].include?(n.name)
     [term, result]
   end
 
@@ -916,7 +920,7 @@ class Calcite
         return ["(List.contains #{left} #{expect(args.first, env, "Int")})", "Bool"] if args.size == 1
       when :count
         return ["(Int.ofNat (List.count #{expect(args.first, env, "Int")} #{left}))", "Int"] if args.size == 1
-      when :index
+      when :index, :find_index
         return list_index_of(left, expect(args.first, env, "Int")) if args.size == 1
       when :any?
         return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?

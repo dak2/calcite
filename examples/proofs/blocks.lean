@@ -70,3 +70,12 @@ theorem position_first : position [4, 7, 7] 7 = some 1 := by
 
 theorem position_missing : position [4, 7] 5 = none := by
   decide
+
+theorem first_big_example : first_big [1, 5, 9] 4 = some 1 := by
+  decide
+
+theorem first_big_missing : first_big [1, 2] 4 = none := by
+  decide
+
+theorem position_of_example : position_of [4, 7, 7] 7 = some 1 := by
+  decide
