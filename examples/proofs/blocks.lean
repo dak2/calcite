@@ -79,3 +79,12 @@ theorem first_big_missing : first_big [1, 2] 4 = none := by
 
 theorem position_of_example : position_of [4, 7, 7] 7 = some 1 := by
   decide
+
+theorem kept_example : kept [1, 5, 9] 4 = [5, 9] := by
+  decide
+
+theorem kept_all_example : kept_all [1, 5, 9] 4 = [5, 9] := by
+  decide
+
+theorem doubled_example : doubled [1, 2] = [2, 4] := by
+  decide

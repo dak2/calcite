@@ -118,3 +118,15 @@ end
 def position_of(xs, m_item)
   xs.find_index(m_item)
 end
+
+def kept(xs, floor)
+  xs.filter { |x| x >= floor }
+end
+
+def kept_all(xs, floor)
+  xs.find_all { |x| x >= floor }
+end
+
+def doubled(xs)
+  xs.collect { |x| x * 2 }
+end
