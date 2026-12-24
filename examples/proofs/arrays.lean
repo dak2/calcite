@@ -19,3 +19,6 @@ theorem shared_order : Rules.shared [3, 1, 3, 2] [2, 3] = [3, 2] := by
 
 theorem combined_order : Rules.combined [1, 2] [2, 3, 1] = [1, 2, 3] := by
   decide
+
+theorem total_with_example : total_with [1, 2, 3] 10 = 16 := by
+  decide

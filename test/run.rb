@@ -116,7 +116,7 @@ Dir.mktmpdir do |dir|
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product,
                 excluding: lists.product(lists), excluding_zero: lists.product, extended_without: lists.product, without_extended: lists.product, minus_item: lists.product(ints),
-                shared: lists.product(lists), combined: lists.product(lists) }
+                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints) }
             when "division"
               numbers = (ints + (-7..7).to_a).uniq.product
               { quotient: numbers, remainder: numbers, negative_quotient: numbers,

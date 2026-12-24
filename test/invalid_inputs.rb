@@ -50,7 +50,6 @@ INVALID_INPUTS = [
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.uniq { |x| x }; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs << 1; end",
   "#: (Array[Integer]) -> bool\ndef f(xs); xs.include?(true); end",
-  "#: (Array[Integer]) -> Integer\ndef f(xs); xs.sum(10); end",
   "#: () -> Array[Integer]\ndef f; [1, false]; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); [*xs]; end",
   "#: (Integer) -> Integer\ndef f(x); case x; when 1; 3; end; end",
