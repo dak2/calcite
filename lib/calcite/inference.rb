@@ -103,6 +103,10 @@ class Calcite
                    constrain(n, operands, [["List Int", "Int"]])
                    "List Int"
                  end
+               when :fetch
+                 fail_at(n, "expected two arguments") unless args.size == 2
+                 constrain(n, operands, [["List Int", "Int", "Int"]])
+                 "Int"
                when :take, :drop
                  constrain(n, operands, [["List Int", "Int"]])
                  "List Int"

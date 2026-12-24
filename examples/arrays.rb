@@ -56,3 +56,8 @@ end
 def total_with(xs, start)
   xs.sum(start)
 end
+
+#: (Array[Integer], Integer, Integer) -> Integer
+def element_or(xs, i, fallback)
+  xs.fetch(i, fallback)
+end

@@ -22,3 +22,9 @@ theorem combined_order : Rules.combined [1, 2] [2, 3, 1] = [1, 2, 3] := by
 
 theorem total_with_example : total_with [1, 2, 3] 10 = 16 := by
   decide
+
+theorem element_or_end : element_or [1, 2, 3] (-1) 0 = 3 := by decide
+
+theorem element_or_missing : element_or [1, 2, 3] 5 9 = 9 := by decide
+
+theorem element_or_before_start : element_or [1, 2, 3] (-4) 9 = 9 := by decide
