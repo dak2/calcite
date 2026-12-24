@@ -158,6 +158,7 @@ INVALID_INPUTS = [
   "#: (Array[Integer]) -> String\ndef f(xs); xs * \",\"; end",
   "#: (Array[Integer], Integer) -> Array[Integer]\ndef f(xs, n); return xs if n < 0; n = n - 5; xs * n; end",
   "#: (Array[Integer], Integer) -> Array[Integer]\ndef f(xs, n); n >= 0 ? xs * (n + 1) : xs; end",
+  "#: (String) -> String\ndef f(s); s.reverse(1); end",
   "def f(n); t = 0; n.times { |i| __index = 1 }; t; end",
   "def f(n); t = 0; n.times { |i| t += [7].sum { |__index| i } }; t; end",
   "def f(n); i = 100; n.times { |(i, j)| i = 2 }; i; end",

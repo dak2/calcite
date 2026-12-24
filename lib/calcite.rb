@@ -881,6 +881,8 @@ class Calcite
         return ["(Int.ofNat (String.length #{left}))", "Int"] if args.empty?
       when :empty?
         return ["(String.isEmpty #{left})", "Bool"] if args.empty?
+      when :reverse
+        return ["(String.ofList (List.reverse (String.toList #{left})))", type] if args.empty?
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
       when :*

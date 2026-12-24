@@ -57,3 +57,7 @@ end
 def empty_text
   "#{"a"}#{"b"}"
 end
+
+def backwards_text(text)
+  text.reverse
+end
