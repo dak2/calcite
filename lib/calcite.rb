@@ -883,6 +883,8 @@ class Calcite
         return ["(String.isEmpty #{left})", "Bool"] if args.empty?
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
+      when :*
+        return ["(String.join (List.replicate #{list_count(args.first, env)} #{left}))", type] if args.size == 1
       when :<, :>, :<=, :>=
         return ["(decide (#{left} #{n.name} #{expect(args.first, env, type)}))", "Bool"] if args.size == 1
       when :start_with?, :end_with?, :include?
@@ -932,6 +934,8 @@ class Calcite
         return list_index(n, left, args.first, env) if args.size == 1
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
+      when :*
+        return ["(List.flatten (List.replicate #{list_count(args.first, env)} #{left}))", type] if args.size == 1
       when :-, :&, :|
         return list_set_operation(n, left, expect(args.first, env, type)) if args.size == 1
       end

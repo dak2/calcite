@@ -21,3 +21,9 @@ theorem tail_n_zero (xs : List Int) : tail_n xs 0 = [] := by
 theorem next_in_line_example : next_in_line [1, 2, 3] = [2, 3, 1] := by decide
 
 theorem spin_example : spin [1, 2, 3] 4 = [2, 3, 1] := by decide
+
+theorem repeated_example : repeated [1, 2] 2 = [1, 2, 1, 2] := by decide
+
+theorem echoed_example : echoed "ab" 2 = "abab" := by decide
+
+theorem tripled_empty : tripled [] = [] := by decide

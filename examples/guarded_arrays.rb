@@ -76,3 +76,18 @@ end
 def next_in_line(xs)
   xs.rotate
 end
+
+#: (Array[Integer], Integer) -> Array[Integer]
+def repeated(xs, n)
+  n >= 0 ? xs * n : xs
+end
+
+#: (String, Integer) -> String
+def echoed(text, n)
+  n >= 0 ? text * n : text
+end
+
+#: (Array[Integer]) -> Array[Integer]
+def tripled(xs)
+  xs * 3
+end
