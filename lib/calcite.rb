@@ -640,6 +640,12 @@ class Calcite
     ["(match #{left} with | [] => (none : Option Int) | v_head :: v_rest => some (List.foldl #{op} v_head v_rest))", OPTION]
   end
 
+  # Not one sort order: `min(n)` needs ascending and `max(n)` descending before taking.
+  def list_extremes(n, left, count)
+    order = n.name == :min ? "<=" : ">="
+    ["(List.take #{count} (List.mergeSort #{left} (fun a b => decide (a #{order} b))))", "List Int"]
+  end
+
   # Not nil, Bool or Array parts: only Integer and String have a verified toString match.
   def interpolation(n, env)
     parts = n.parts.map do |part|
@@ -920,6 +926,7 @@ class Calcite
         return ["(List.eraseDups #{left})", type] if args.empty?
       when :min, :max
         return list_extreme(n, left) if args.empty?
+        return list_extremes(n, left, list_count(args.first, env)) if args.size == 1
       when :take, :drop
         return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
       when :rotate
