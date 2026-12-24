@@ -163,6 +163,8 @@ INVALID_INPUTS = [
   "def f(xs); xs.find_index; end",
   "def f(xs); xs.index { |x| x }; end",
   "def f(xs); xs.find_index(1) { |x| x > 0 }; end",
+  "def f(xs); xs.filter; end",
+  "def f(xs); xs.collect(&:abs); end",
   "def f(n); t = 0; n.times { |i| __index = 1 }; t; end",
   "def f(n); t = 0; n.times { |i| t += [7].sum { |__index| i } }; t; end",
   "def f(n); i = 100; n.times { |(i, j)| i = 2 }; i; end",
