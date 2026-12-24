@@ -155,6 +155,8 @@ INVALID_INPUTS = [
   "def f(n); t = 0; n.times { |i| break }; t; end",
   "#: (Array[Integer], Integer) -> Array[Integer]\ndef f(xs, n); xs * n; end",
   "#: (String, Integer) -> String\ndef f(s, n); s * -1; end",
+  "#: (Array[Integer]) -> String\ndef f(xs); xs * \",\"; end",
+  "#: (Array[Integer], Integer) -> Array[Integer]\ndef f(xs, n); return xs if n < 0; n = n - 5; xs * n; end",
   "#: (Array[Integer], Integer) -> Array[Integer]\ndef f(xs, n); n >= 0 ? xs * (n + 1) : xs; end",
   "def f(n); t = 0; n.times { |i| __index = 1 }; t; end",
   "def f(n); t = 0; n.times { |i| t += [7].sum { |__index| i } }; t; end",
