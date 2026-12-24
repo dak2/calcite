@@ -11,11 +11,11 @@ class Calcite
       @defaultable = []
       @pending.keys.each { |name| compile_method(name) }
       propagate
-      # Not a list or string: a bare `a - b` or `a < b` has no evidence for either, so it stays an Int.
+      # Not a list or string: a bare `a - b`, `a * b` or `a < b` has no evidence for either, so it stays an Int.
       # Not every ambiguous variable: `a.include?(b)` must still ask for a signature.
       loop do
         defaulted = @defaultable.select do |type|
-          type.size == 2 && type.include?("Int") && type.select! { |t| t == "Int" }
+          type.size > 1 && type.include?("Int") && type.select! { |t| t == "Int" }
         end
         break if defaulted.empty?
         propagate
@@ -132,7 +132,11 @@ class Calcite
                when :&, :|
                  operands.each { |t| equal_types(n, t, "List Int") }
                  "List Int"
-               when :*, :/, :div, :%, :-@, :abs, :succ, :pred, :**, :gcd, :lcm, :clamp, :between?,
+               when :*
+                 constrain(n, operands, [["Int", "Int"], ["List Int", "Int"], ["String", "Int"]])
+                 @defaultable.concat(operands.grep(Array))
+                 receiver
+               when :/, :div, :%, :-@, :abs, :succ, :pred, :**, :gcd, :lcm, :clamp, :between?,
                     :even?, :odd?, :zero?, :positive?, :negative?
                  operands.each { |t| equal_types(n, t, "Int") }
                  %i[- * / div % -@ abs succ pred ** gcd lcm clamp].include?(n.name) ? "Int" : "Bool"
