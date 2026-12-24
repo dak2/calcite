@@ -106,3 +106,15 @@ end
 def position(xs, m_item)
   xs.index(m_item)
 end
+
+def first_big(prices, minimum)
+  prices.find_index { |price| price >= minimum }
+end
+
+def first_at(prices, minimum)
+  prices.index { |price| price >= minimum }
+end
+
+def position_of(xs, m_item)
+  xs.find_index(m_item)
+end
