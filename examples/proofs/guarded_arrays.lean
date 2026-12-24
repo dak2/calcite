@@ -27,3 +27,7 @@ theorem repeated_example : repeated [1, 2] 2 = [1, 2, 1, 2] := by decide
 theorem echoed_example : echoed "ab" 2 = "abab" := by decide
 
 theorem tripled_empty : tripled [] = [] := by decide
+
+theorem cheapest_example : cheapest [3, 1, 2, 1] 2 = [1, 1] := by simp [cheapest, priciest, List.mergeSort]
+
+theorem priciest_example : priciest [3, 1, 2, 3] 2 = [3, 3] := by simp [cheapest, priciest, List.mergeSort]

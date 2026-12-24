@@ -96,9 +96,13 @@ class Calcite
                  constrain(n, operands, [["List Int"], ["String"]])
                  receiver
                when :min, :max
-                 fail_at(n, "expected zero arguments") unless args.empty?
-                 equal_types(n, receiver, "List Int")
-                 OPTION
+                 if args.empty?
+                   equal_types(n, receiver, "List Int")
+                   OPTION
+                 else
+                   constrain(n, operands, [["List Int", "Int"]])
+                   "List Int"
+                 end
                when :take, :drop
                  constrain(n, operands, [["List Int", "Int"]])
                  "List Int"

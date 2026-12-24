@@ -91,3 +91,11 @@ end
 def tripled(xs)
   xs * 3
 end
+
+def cheapest(xs, n)
+  n >= 0 ? xs.min(n) : []
+end
+
+def priciest(xs, n)
+  n >= 0 ? xs.max(n) : []
+end
