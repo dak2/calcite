@@ -6,6 +6,7 @@ def append(values, item)
   values + [item]
 end
 
+#: (Array[Integer]) -> Array[Integer]
 def backwards(values)
   values.reverse
 end

@@ -88,9 +88,13 @@ class Calcite
                when :start_with?, :end_with?
                  constrain(n, operands, [["String", "String"]])
                  "Bool"
-               when :sum, :reverse
+               when :sum
                  args.empty? ? equal_types(n, receiver, "List Int") : constrain(n, operands, [["List Int", "Int"]])
-                 n.name == :sum ? "Int" : "List Int"
+                 "Int"
+               when :reverse
+                 fail_at(n, "expected zero arguments") unless args.empty?
+                 constrain(n, operands, [["List Int"], ["String"]])
+                 receiver
                when :min, :max
                  fail_at(n, "expected zero arguments") unless args.empty?
                  equal_types(n, receiver, "List Int")
