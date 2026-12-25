@@ -260,12 +260,11 @@ class Calcite
     end
     fail_at(n, "expected targets that the call does not read") if reads?(call, targets.map(&:name))
     divisor = call.arguments.arguments.first
-    parts = [[:div, targets.first], [:%, targets.last]].map do |op, target|
+    [[:div, targets.first], [:%, targets.last]].map do |op, target|
       arguments = Ast.build("ArgumentsNode", n.line, n.column, { "arguments" => [divisor] })
       value = Ast.build("CallNode", n.line, n.column, { "name" => op, "receiver" => call.receiver, "arguments" => arguments })
       Ast.build("LocalVariableWriteNode", n.line, n.column, { "name" => target.name, "value" => value })
     end
-    parts
   end
 
   def write_value(n, env)
