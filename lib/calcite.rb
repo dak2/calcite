@@ -255,8 +255,8 @@ class Calcite
     call = n.value
     unless n.rest.nil? && n.rights.empty? && targets.size == 2 && targets.all?(Ast::LocalVariableTargetNode) &&
            targets.map(&:name).uniq.size == 2 && call.is_a?(Ast::CallNode) && call.name == :divmod && call.receiver &&
-           !call.block && call.arguments&.arguments&.size == 1
-      fail_at(n, "expected `q, r = a.divmod(b)` with two new locals")
+           !call.block && !call.safe_navigation? && call.arguments&.arguments&.size == 1
+      fail_at(n, "expected `q, r = a.divmod(b)` with two distinct locals")
     end
     fail_at(n, "expected targets that the call does not read") if reads?(call, targets.map(&:name))
     divisor = call.arguments.arguments.first

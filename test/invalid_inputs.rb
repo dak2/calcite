@@ -184,6 +184,7 @@ INVALID_INPUTS = [
   "def f(x, y); return 0 if y == 0; x, y = x.divmod(y); x; end",
   "def f(x, y); return 0 if y == 0; q, r = x.fdiv(y); q; end",
   "def f(x, y); return 0 if y == 0; q, r = x.divmod(y) { 1 }; q; end",
+  "def f(x, y); return 0 if y == 0; q, r = x&.divmod(y); q; end",
   "def f(n); t = 0; n.times { |i| __index = 1 }; t; end",
   "def f(n); t = 0; n.times { |i| t += [7].sum { |__index| i } }; t; end",
   "def f(n); i = 100; n.times { |(i, j)| i = 2 }; i; end",
