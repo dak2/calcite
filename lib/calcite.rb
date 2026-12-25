@@ -630,6 +630,11 @@ class Calcite
     ["(List.getD #{left} (#{expect(index, env, "Int")}).toNat 0)", "Int"]
   end
 
+  # Not a guard: `fetch(i, default)` gives the default for any out-of-range index, and a negative index counts from the end.
+  def list_fetch(left, index, fallback)
+    ["(let list := #{left}; let wanted := #{index}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then #{fallback} else List.getD list slot.toNat #{fallback})", "Int"]
+  end
+
   # Not a runtime check: Ruby raises ArgumentError for a negative count, and
   # toNat would clamp it to 0. A guard must rule that out. Not an upper bound for
   # locals: Ruby also raises RangeError from 2**63, and no guard here proves less.
@@ -946,6 +951,8 @@ class Calcite
           return ["(List.take #{count} #{left})", type] if n.name == :first
           return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
         end
+      when :fetch
+        return list_fetch(left, expect(args.first, env, "Int"), expect(args[1], env, "Int")) if args.size == 2
       when :[]
         return list_index(n, left, args.first, env) if args.size == 1
       when :+
