@@ -30,3 +30,5 @@ theorem element_or_missing : element_or [1, 2, 3] 5 9 = 9 := by decide
 theorem element_or_before_start : element_or [1, 2, 3] (-4) 9 = 9 := by decide
 
 theorem doubled_pair_list_example : doubled_pair_list 3 = [3, 4] := by decide
+
+theorem lowest_edge_example : lowest_edge [1, 2, 3] = 10 := by decide

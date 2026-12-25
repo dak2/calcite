@@ -694,6 +694,18 @@ class Calcite
     ["(List.getD #{left} (#{expect(index, env, "Int")}).toNat 0)", "Int"]
   end
 
+  # Not only IntegerNode: parentheses and unary minus fold into a literal in Ruby too.
+  def literal_value(node)
+    case node
+    when Ast::IntegerNode then node.value
+    when Ast::ParenthesesNode
+      node.body.is_a?(Ast::StatementsNode) && node.body.body.one? ? literal_value(node.body.body.first) : nil
+    when Ast::CallNode
+      inner = node.name == :-@ && !node.arguments && !node.block && node.receiver ? literal_value(node.receiver) : nil
+      inner && -inner
+    end
+  end
+
   # Not a guard: `fetch(i, default)` gives the default for any out-of-range index, and a negative index counts from the end.
   def list_fetch(left, index, fallback)
     ["(let list := #{left}; let wanted := #{index}; let fallback := #{fallback}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then fallback else List.getD list slot.toNat fallback)", "Int"]
@@ -1061,7 +1073,8 @@ class Calcite
         if args.size == 2
           # Not an index past 64 bits: Ruby raises RangeError there, but the Lean total function would not.
           index = args.first
-          fail_at(index, "expected an index within 64 bits") if index.is_a?(Ast::IntegerNode) && (index.value >= 2**63 || index.value < -(2**63))
+          value = literal_value(index)
+          fail_at(index, "expected an index within 64 bits") if value && (value >= 2**63 || value < -(2**63))
           return list_fetch(left, expect(index, env, "Int"), expect(args[1], env, "Int"))
         end
       when :[]
