@@ -11,4 +11,5 @@ class Object
   def pick: (Integer, [Integer, Integer]) -> [Integer, Integer]
   def climb: (Integer) -> [Integer, Integer]
   def chain: (Integer, Integer) -> Integer
+  def depth: (Integer) -> Integer
 end

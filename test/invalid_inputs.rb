@@ -175,6 +175,7 @@ INVALID_INPUTS = [
   "def f(xs); xs.sort { |a| a }; end",
   "def f(xs); xs.sort { |a, b| b <=> a; a <=> b }; end",
   "def f(xs); xs.empty? ? 0 : xs.sort { |a, b| 1 }.first + 1; end",
+  "#: ([Integer, Integer]) -> Integer\ndef first(p); p[0]; end\n#: (Integer) -> Integer\ndef f(x); first(if x > 0; x = 7; [x, x]; else; [0, 0]; end) + x; end",
   "def f(x, y); q, r = x.divmod(y); q; end",
   "def f(x, y); return 0 if y == 0; q, r = x.divmod(y); end",
   "def f(x, y); return 0 if y == 0; q, r, s = x.divmod(y); q; end",

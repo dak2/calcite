@@ -290,13 +290,13 @@ class Calcite
     ["(#{left}).#{index.value + 1}", "Int"]
   end
 
-  # Not a new rule: both parts reuse the guarded `div` and `%` lowering.
+  # Not left twice: a recursive receiver would be called once per part, so it is bound first.
   def divmod_pair(n, left, divisor, env)
     parts = %i[div %].map do |op|
       part = Ast.build("CallNode", n.line, n.column, n.fields.merge("name" => op))
-      division(part, left, divisor, env).first
+      division(part, "dividend", divisor, env).first
     end
-    ["(#{parts.join(", ")})", PAIR]
+    ["(let dividend := #{left}; (#{parts.join(", ")}))", PAIR]
   end
 
   def write_value(n, env)
@@ -493,24 +493,15 @@ class Calcite
   end
 
   # Not a guess: a two-element array literal is a pair only where a signature wants one.
-  def expect(n, env, type)
-    return coerce(n, expression(n, env), type) unless type == PAIR
-    # Not only an ArrayNode: parentheses and branches carry the wanted pair type to their literals.
-    previous = @pair_result
-    @pair_result = true
-    begin
-      coerce(n, expression(n, env, tail: true), type)
-    ensure
-      @pair_result = previous
-    end
-  end
+  # Not tail: a pair argument must not let a branch assign locals the caller then sees.
+  def expect(n, env, type) = coerce(n, expression(n, env, pair: type == PAIR), type)
 
   def pair_literal(n, env)
     fail_at(n, "expected two integers for a pair") unless n.elements.size == 2
     "(#{n.elements.map { |item| expect(item, env, "Int") }.join(", ")})"
   end
 
-  def expression(n, env, tail: false)
+  def expression(n, env, tail: false, pair: false)
     case n
     when Ast::ConstantReadNode
       @constants.fetch(n.name) { fail_at(n, "unknown constant #{n.name}") }
@@ -523,7 +514,7 @@ class Calcite
     when Ast::InterpolatedStringNode then interpolation(n, env)
     when Ast::HashNode then [hash_table(n, env), TABLE]
     when Ast::ArrayNode
-      return [pair_literal(n, env), PAIR] if tail && @pair_result
+      return [pair_literal(n, env), PAIR] if pair || (tail && @pair_result)
       items = n.elements.map { |item| expect(item, env, "Int") }
       ["([#{items.join(", ")}] : List Int)", "List Int"]
     when Ast::IntegerNode then ["(#{n.value} : Int)", "Int"]
@@ -534,7 +525,7 @@ class Calcite
       read_local(n, env)
     when Ast::ParenthesesNode
       fail_at(n, "expected one expression") unless n.body.is_a?(Ast::StatementsNode) && n.body.body.size == 1
-      expression(n.body.body.first, env, tail: tail)
+      expression(n.body.body.first, env, tail: tail, pair: pair)
     when Ast::AndNode, Ast::OrNode
       op = n.is_a?(Ast::AndNode) ? "&&" : "||"
       left = expect(n.left, env, "Bool")
@@ -545,24 +536,24 @@ class Calcite
       fail_at(n, "both branches required") unless n.statements && alt&.statements
       holds = !n.is_a?(Ast::UnlessNode)
       other = assuming(n.predicate, !holds) do
-        alt.is_a?(Ast::ElseNode) ? branch_body(alt.statements, env, tail) : expression(alt, env, tail: tail)
+        alt.is_a?(Ast::ElseNode) ? branch_body(alt.statements, env, tail, pair) : expression(alt, env, tail: tail, pair: pair)
       end
-      yes = assuming(n.predicate, holds) { branch_body(n.statements, env, tail) }
+      yes = assuming(n.predicate, holds) { branch_body(n.statements, env, tail, pair) }
       branch(n, yes, other, env)
-    when Ast::CaseNode then case_expression(n, env, tail)
+    when Ast::CaseNode then case_expression(n, env, tail, pair)
     when Ast::CallNode then call(n, env)
     else fail_at(n, "unsupported #{n.type}")
     end
   end
 
-  def case_expression(n, env, tail)
+  def case_expression(n, env, tail, pair)
     subject, type = expression(n.predicate, env) if n.predicate
     fail_at(n, "case requires a nonempty else") unless n.else_clause&.statements
-    code, result = branch_body(n.else_clause.statements, env, tail)
+    code, result = branch_body(n.else_clause.statements, env, tail, pair)
     # Fold from the last clause so the first matching when wins.
     n.conditions.reverse_each do |clause|
       fail_at(clause, "empty when branch") unless clause.statements
-      body = branch_body(clause.statements, env, tail)
+      body = branch_body(clause.statements, env, tail, pair)
       tests = clause.conditions.map { |item| case_test(item, env, type) }
       body, rest, result = join(clause, body, [code, result])
       code = "(if (#{tests.join(" || ")}) then #{body} else #{rest})"
@@ -585,11 +576,11 @@ class Calcite
     "((decide (#{low} <= caseValue)) && (decide (caseValue #{op} #{high})))"
   end
 
-  def branch_body(stmts, env, tail)
+  def branch_body(stmts, env, tail, pair)
     # Branch-local bindings are safe only when no later statement can read them.
     return sequence(stmts.body, env, allow_return: false) if tail
     fail_at(stmts, "expected a single branch expression") unless stmts.body.size == 1
-    expression(stmts.body.first, env)
+    expression(stmts.body.first, env, pair: pair)
   end
 
   # Lean function, required block result, call result.

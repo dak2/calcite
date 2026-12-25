@@ -57,3 +57,9 @@ def chain(x, y)
   x, y = x.divmod(y)
   x + y
 end
+
+def depth(n)
+  return 0 if n <= 0
+  q, r = depth(n - 1).divmod(2)
+  q + r + 1
+end

@@ -14,3 +14,6 @@ theorem split_amount_negative : split_amount (-7) 2 = (-4, 1) := by decide
 
 theorem ordered_example : ordered 5 2 = (2, 5) := by
   simp [ordered]
+
+theorem depth_zero : depth 0 = 0 := by
+  simp [depth]
