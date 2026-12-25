@@ -219,6 +219,10 @@ class Calcite
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(#{setup} (match #{call} with | #{pattern} => #{body}))", result]
     end
+    if n.is_a?(Ast::MultiWriteNode)
+      fail_at(n, "expected a result after the assignment") if rest.empty?
+      return sequence(divmod_writes(n) + rest, env, allow_return: allow_return)
+    end
     if n.is_a?(Ast::LocalVariableWriteNode) || n.is_a?(Ast::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
       return [value, type] if rest.empty?
@@ -242,6 +246,25 @@ class Calcite
       fail_at(n, "only assignments and return guards may precede the result")
     end
     expression(n, env, tail: true)
+  end
+
+  # Not a tuple type: `q, r = a.divmod(b)` becomes `q = a.div(b)` and `r = a % b`.
+  # Not a target read by the call: the second assignment would see the first.
+  def divmod_writes(n)
+    targets = n.lefts
+    call = n.value
+    unless n.rest.nil? && n.rights.empty? && targets.size == 2 && targets.all?(Ast::LocalVariableTargetNode) &&
+           targets.map(&:name).uniq.size == 2 && call.is_a?(Ast::CallNode) && call.name == :divmod && call.receiver &&
+           !call.block && !call.safe_navigation? && call.arguments&.arguments&.size == 1
+      fail_at(n, "expected `q, r = a.divmod(b)` with two distinct locals")
+    end
+    fail_at(n, "expected targets that the call does not read") if reads?(call, targets.map(&:name))
+    divisor = call.arguments.arguments.first
+    [[:div, targets.first], [:%, targets.last]].map do |op, target|
+      arguments = Ast.build("ArgumentsNode", n.line, n.column, { "arguments" => [divisor] })
+      value = Ast.build("CallNode", n.line, n.column, { "name" => op, "receiver" => call.receiver, "arguments" => arguments })
+      Ast.build("LocalVariableWriteNode", n.line, n.column, { "name" => target.name, "value" => value })
+    end
   end
 
   def write_value(n, env)
