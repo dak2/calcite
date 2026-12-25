@@ -25,3 +25,35 @@ end
 def ordered(a, b)
   a <= b ? [a, b] : [b, a]
 end
+
+def halve_pair(pair, n)
+  while n > 0
+    pair = n.divmod(2)
+    n -= 1
+  end
+  pair
+end
+
+def wrapped(a, b)
+  ([a, b])
+end
+
+def choose(flag, a, b)
+  flag > 0 ? [a, b] : [b, a]
+end
+
+def pick(flag, pair)
+  swap(flag > 0 ? [flag, flag] : pair)
+end
+
+def climb(n)
+  return [0, 0] if n <= 0
+  steps, total = climb(n - 1)
+  [steps + 1, total + n]
+end
+
+def chain(x, y)
+  return 0 if y == 0
+  x, y = x.divmod(y)
+  x + y
+end

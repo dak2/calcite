@@ -181,7 +181,6 @@ INVALID_INPUTS = [
   "def f(x, y); return 0 if y == 0; q, = x.divmod(y); q; end",
   "def f(x, y); return 0 if y == 0; *q, r = x.divmod(y); r; end",
   "def f(x, y); return 0 if y == 0; q, q = x.divmod(y); q; end",
-  "def f(x, y); return 0 if y == 0; x, y = x.divmod(y); x; end",
   "def f(x, y); return 0 if y == 0; q, r = x.fdiv(y); q; end",
   "def f(x, y); return 0 if y == 0; q, r = x.divmod(y) { 1 }; q; end",
   "def f(x, y); return 0 if y == 0; q, r = x&.divmod(y); q; end",

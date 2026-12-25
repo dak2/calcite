@@ -151,7 +151,9 @@ Dir.mktmpdir do |dir|
               small = (-4..4).to_a
               pairs = small.product(small)
               { swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
-                split_amount: small.product(small), share_and_rest: small.product(small), ordered: small.product(small) }
+                split_amount: small.product(small), share_and_rest: small.product(small), ordered: small.product(small),
+                halve_pair: pairs.product(small), wrapped: small.product(small), choose: small.product(small, small),
+                pick: small.product(pairs), climb: (-2..12).to_a.product, chain: small.product(small) }
             when "guarded_division"
               small = (-7..7).to_a
               { average: small.product(small), share: small.product(small),

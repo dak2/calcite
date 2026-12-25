@@ -239,10 +239,7 @@ class Calcite
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(#{setup} (match #{call} with | #{pattern} => #{body}))", result]
     end
-    if n.is_a?(Ast::MultiWriteNode)
-      fail_at(n, "expected a result after the assignment") if rest.empty?
-      return sequence(pair_writes(n, env) + rest, env, allow_return: allow_return)
-    end
+    return pair_assignment(n, rest, env, allow_return) if n.is_a?(Ast::MultiWriteNode)
     if n.is_a?(Ast::LocalVariableWriteNode) || n.is_a?(Ast::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
       return [value, type] if rest.empty?
@@ -268,23 +265,21 @@ class Calcite
     expression(n, env, tail: true)
   end
 
-  # Not a tuple pattern: `q, r = pair` becomes `q = pair[0]` and `r = pair[1]`, so every
-  # pair source (a parameter, a call, `divmod`) shares the indexing rules.
-  # Not a target read by the value: the second assignment would see the first.
-  def pair_writes(n, env)
+  # Not two index reads: `q, r = f(n - 1)` would call f twice, so the pair is bound once.
+  def pair_assignment(n, rest, env, allow_return)
     targets = n.lefts
     unless n.rest.nil? && n.rights.empty? && targets.size == 2 && targets.all?(Ast::LocalVariableTargetNode) &&
            targets.map(&:name).uniq.size == 2
       fail_at(n, "expected `q, r = pair` with two distinct locals")
     end
-    fail_at(n, "expected a pair value") unless expression(n.value, env).last == PAIR
-    fail_at(n, "expected targets that the value does not read") if reads?(n.value, targets.map(&:name))
-    targets.each_with_index.map do |target, i|
-      index = Ast.build("IntegerNode", n.line, n.column, { "value" => i })
-      arguments = Ast.build("ArgumentsNode", n.line, n.column, { "arguments" => [index] })
-      value = Ast.build("CallNode", n.line, n.column, { "name" => :[], "receiver" => n.value, "arguments" => arguments })
-      Ast.build("LocalVariableWriteNode", n.line, n.column, { "name" => target.name, "value" => value })
+    fail_at(n, "expected a result after the assignment") if rest.empty?
+    value, type = expression(n.value, env)
+    fail_at(n, "expected a pair value") unless type == PAIR
+    names = targets.map(&:name)
+    body, result = forgetting(names) do
+      sequence(rest, env.merge(names.first => "Int", names.last => "Int"), allow_return: allow_return)
     end
+    ["(match #{value} with | (#{names.map { |name| local(name) }.join(", ")}) => #{body})", result]
   end
 
   # Not a computed index: a pair has exactly the elements 0 and 1.
@@ -353,7 +348,8 @@ class Calcite
     measure = loop_measure(n, env, updates)
     state = names.map { |name| local(name) }.join(", ")
     state = "(#{state})" unless names.one?
-    type = names.map { |name| env[name] }.join(" × ")
+    # Not a bare pair: `×` is right-associative, so a pair inside the state needs parentheses.
+    type = names.map { |name| env[name] == PAIR && !names.one? ? "(#{PAIR})" : env[name] }.join(" × ")
     again = "(#{namespace}.«#{helper}» #{args})"
     code = "(if #{test} then (#{steps.join(" ")} #{again}) else #{state})"
     @helpers[@current] << Function.new(helper, env, type, code, measure)
@@ -498,8 +494,15 @@ class Calcite
 
   # Not a guess: a two-element array literal is a pair only where a signature wants one.
   def expect(n, env, type)
-    return pair_literal(n, env) if type == PAIR && n.is_a?(Ast::ArrayNode)
-    coerce(n, expression(n, env), type)
+    return coerce(n, expression(n, env), type) unless type == PAIR
+    # Not only an ArrayNode: parentheses and branches carry the wanted pair type to their literals.
+    previous = @pair_result
+    @pair_result = true
+    begin
+      coerce(n, expression(n, env, tail: true), type)
+    ensure
+      @pair_result = previous
+    end
   end
 
   def pair_literal(n, env)
@@ -531,7 +534,7 @@ class Calcite
       read_local(n, env)
     when Ast::ParenthesesNode
       fail_at(n, "expected one expression") unless n.body.is_a?(Ast::StatementsNode) && n.body.body.size == 1
-      expression(n.body.body.first, env)
+      expression(n.body.body.first, env, tail: tail)
     when Ast::AndNode, Ast::OrNode
       op = n.is_a?(Ast::AndNode) ? "&&" : "||"
       left = expect(n.left, env, "Bool")

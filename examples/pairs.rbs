@@ -5,4 +5,10 @@ class Object
   def split_amount: (Integer, Integer) -> [Integer, Integer]
   def share_and_rest: (Integer, Integer) -> Integer
   def ordered: (Integer, Integer) -> [Integer, Integer]
+  def halve_pair: ([Integer, Integer], Integer) -> [Integer, Integer]
+  def wrapped: (Integer, Integer) -> [Integer, Integer]
+  def choose: (Integer, Integer, Integer) -> [Integer, Integer]
+  def pick: (Integer, [Integer, Integer]) -> [Integer, Integer]
+  def climb: (Integer) -> [Integer, Integer]
+  def chain: (Integer, Integer) -> Integer
 end
