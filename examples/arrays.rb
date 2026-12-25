@@ -71,3 +71,13 @@ end
 def lowest_edge(xs)
   xs.fetch(-9223372036854775808, 7) + xs.fetch((-1), 0)
 end
+
+#: (Array[Integer]) -> Array[Integer]
+def weighted(xs)
+  xs.map.with_index { |x, i| x * i }
+end
+
+#: (Array[Integer]) -> Integer
+def numbered_total(xs)
+  xs.map.with_index(1) { |x, n| x * n }.sum
+end
