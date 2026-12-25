@@ -772,8 +772,9 @@ class Calcite
   end
 
   def proved_nonempty?(list)
-    # sort, uniq, and reverse keep a list nonempty.
-    if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
+    # sort, uniq, and reverse keep a list nonempty. A sort block is checked when the call compiles.
+    if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments &&
+       (!list.block || list.name == :sort)
       return proved_nonempty?(list.receiver)
     end
     list.is_a?(Ast::LocalVariableReadNode) &&

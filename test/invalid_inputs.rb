@@ -174,6 +174,7 @@ INVALID_INPUTS = [
   "def f(xs); xs.sort { |a, b| a - b }; end",
   "def f(xs); xs.sort { |a| a }; end",
   "def f(xs); xs.sort { |a, b| b <=> a; a <=> b }; end",
+  "def f(xs); xs.empty? ? 0 : xs.sort { |a, b| 1 }.first + 1; end",
   "def f(n); t = 0; n.times { |i| __index = 1 }; t; end",
   "def f(n); t = 0; n.times { |i| t += [7].sum { |__index| i } }; t; end",
   "def f(n); i = 100; n.times { |(i, j)| i = 2 }; i; end",
