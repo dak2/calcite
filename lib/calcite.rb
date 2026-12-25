@@ -635,6 +635,11 @@ class Calcite
     ["(let list := #{left}; let wanted := #{index}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then #{fallback} else List.getD list slot.toNat #{fallback})", "Int"]
   end
 
+  # Not Ordering: Ruby's <=> is the Integer -1, 0 or 1.
+  def spaceship(left, right)
+    ["(let left := #{left}; let right := #{right}; if left < right then (-1 : Int) else if left == right then 0 else 1)", "Int"]
+  end
+
   # Not a runtime check: Ruby raises ArgumentError for a negative count, and
   # toNat would clamp it to 0. A guard must rule that out. Not an upper bound for
   # locals: Ruby also raises RangeError from 2**63, and no guard here proves less.
@@ -907,6 +912,8 @@ class Calcite
         return ["(String.join (List.replicate #{list_count(args.first, env)} #{left}))", type] if args.size == 1
       when :<, :>, :<=, :>=
         return ["(decide (#{left} #{n.name} #{expect(args.first, env, type)}))", "Bool"] if args.size == 1
+      when :<=>
+        return spaceship(left, expect(args.first, env, type)) if args.size == 1
       when :start_with?, :end_with?, :include?
         op = { start_with?: "startsWith", end_with?: "endsWith", include?: "contains" }.fetch(n.name)
         return ["(String.#{op} #{left} #{expect(args.first, env, type)})", "Bool"] if args.size == 1
@@ -1000,6 +1007,7 @@ class Calcite
       if type == "Int"
         return ["(#{left} #{op} #{right})", "Int"] if %w[+ - *].include?(op)
         return ["(decide (#{left} #{op} #{right}))", "Bool"] if %w[< <= > >=].include?(op)
+        return spaceship(left, right) if op == "<=>"
       end
     end
     fail_at(n, "unsupported #{type} operation #{n.name}")

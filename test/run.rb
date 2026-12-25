@@ -96,7 +96,7 @@ Dir.mktmpdir do |dir|
             when "integers"
               { net: ints.product(ints), cap: ints.product(ints), distance: ints.product,
                 sign: ints.product, common_step: ints.product(ints), shared_cycle: ints.product(ints), square: ints.product, next_after: ints.product,
-                compound: ints.product, bounded: ints.product, swing: ints.product, in_band: ints.product(ints, ints) }
+                compound: ints.product, bounded: ints.product, swing: ints.product, in_band: ints.product(ints, ints), ordering: ints.product(ints) }
             when "branches"
               { adjust: ints.product(bools), scaled: ints.product }
             when "cases"
@@ -129,7 +129,7 @@ Dir.mktmpdir do |dir|
                 contains_text: pairs, quote: texts.product, characters: texts.product,
                 before_m: texts.product, ordered: pairs, after_m: texts.product, at_least: pairs,
                 price_label: texts.product(ints), digits: ints.product,
-                receipt: texts.product(ints), backwards_text: texts.product, plain_quote: texts.product, empty_text: [[]] }
+                receipt: texts.product(ints), backwards_text: texts.product, compare_text: pairs, plain_quote: texts.product, empty_text: [[]] }
             when "helpers"
               { delivery: ints.product(bools), free?: ints.product(bools), qualified?: ints.product }
             when "invoice"
