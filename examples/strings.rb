@@ -61,3 +61,7 @@ end
 def backwards_text(text)
   text.reverse
 end
+
+def compare_text(a, b)
+  a <=> b
+end

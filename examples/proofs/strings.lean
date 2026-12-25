@@ -20,3 +20,5 @@ theorem receipt_example : receipt "tea" (-250) = "tea: -250 (250)" := by decide
 
 theorem plain_quote_example : plain_quote "x" = "<x>" := by decide
 theorem backwards_text_example : backwards_text "abc" = "cba" := by decide
+
+theorem compare_text_example : compare_text "a" "b" = -1 := by decide

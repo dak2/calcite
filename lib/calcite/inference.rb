@@ -141,6 +141,10 @@ class Calcite
                  constrain(n, operands, [["Int", "Int"], ["String", "String"]])
                  @defaultable.concat(operands.grep(Array))
                  "Bool"
+               when :<=>
+                 constrain(n, operands, [["Int", "Int"], ["String", "String"]])
+                 @defaultable.concat(operands.grep(Array))
+                 "Int"
                when :&, :|
                  operands.each { |t| equal_types(n, t, "List Int") }
                  "List Int"

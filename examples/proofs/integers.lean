@@ -35,3 +35,9 @@ theorem compound_zero : compound 0 = 1 := by
 theorem common_step_example : common_step 12 (-18) = 6 := by decide
 
 theorem shared_cycle_example : shared_cycle 4 6 = 12 := by decide
+
+theorem ordering_less : ordering 1 2 = -1 := by decide
+
+theorem ordering_equal : ordering 3 3 = 0 := by decide
+
+theorem ordering_greater : ordering 5 (-5) = 1 := by decide

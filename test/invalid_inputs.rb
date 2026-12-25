@@ -167,6 +167,8 @@ INVALID_INPUTS = [
   "def f(xs); xs.collect(&:abs); end",
   "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); xs.fetch(i); end",
   "#: (Array[Integer], Integer) -> Integer\ndef f(xs, i); xs.fetch(i) { 0 }; end",
+  "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs <=> ys; end",
+  "def f(a); a <=> \"x\"; end",
   "def f(n); t = 0; n.times { |i| __index = 1 }; t; end",
   "def f(n); t = 0; n.times { |i| t += [7].sum { |__index| i } }; t; end",
   "def f(n); i = 100; n.times { |(i, j)| i = 2 }; i; end",

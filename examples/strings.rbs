@@ -2,6 +2,7 @@ class Object
   def join_label: (String, String) -> String
   def contains_text: (String, String) -> bool
   def characters: (String) -> Integer
+  def compare_text: (String, String) -> Integer
   def backwards_text: (String) -> String
   def receipt: (String, Integer) -> String
   def plain_quote: (String) -> String

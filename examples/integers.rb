@@ -46,3 +46,7 @@ end
 def shared_cycle(a, b)
   a.lcm(b)
 end
+
+def ordering(a, b)
+  a <=> b
+end
