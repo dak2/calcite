@@ -17,3 +17,7 @@ theorem ordered_example : ordered 5 2 = (2, 5) := by
 
 theorem depth_zero : depth 0 = 0 := by
   simp [depth]
+
+theorem invoice_total_example : invoice_total [(3, 4), (2, 5)] = 22 := by decide
+
+theorem invoice_total_empty : invoice_total [] = 0 := by decide

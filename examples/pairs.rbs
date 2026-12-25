@@ -12,4 +12,8 @@ class Object
   def climb: (Integer) -> [Integer, Integer]
   def chain: (Integer, Integer) -> Integer
   def depth: (Integer) -> Integer
+  def invoice_total: (Array[[Integer, Integer]]) -> Integer
+  def line_totals: (Array[[Integer, Integer]]) -> Array[Integer]
+  def priced_lines: (Array[[Integer, Integer]], Integer) -> Integer
+  def all_stocked?: (Array[[Integer, Integer]]) -> bool
 end

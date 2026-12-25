@@ -150,7 +150,9 @@ Dir.mktmpdir do |dir|
             when "pairs"
               small = (-4..4).to_a
               pairs = small.product(small)
-              { swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
+              carts = [[], [[1, 2]], [[3, 4], [-2, 5], [0, 9]], [[7, -1], [2, 2]]]
+              { invoice_total: carts.product, line_totals: carts.product, priced_lines: carts.product(small),
+                all_stocked?: carts.product, swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
                 split_amount: small.product(small), share_and_rest: small.product(small), ordered: small.product(small),
                 halve_pair: pairs.product(small), wrapped: small.product(small), choose: small.product(small, small),
                 pick: small.product(pairs), depth: (-2..12).to_a.product, climb: (-2..12).to_a.product, chain: small.product(small) }

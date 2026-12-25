@@ -63,3 +63,19 @@ def depth(n)
   q, r = depth(n - 1).divmod(2)
   q + r + 1
 end
+
+def invoice_total(lines)
+  lines.sum { |price, qty| price * qty }
+end
+
+def line_totals(lines)
+  lines.map { |line| line[0] * line[1] }
+end
+
+def priced_lines(lines, minimum)
+  lines.count { |price, qty| price * qty >= minimum }
+end
+
+def all_stocked?(lines)
+  lines.all? { |_price, qty| qty > 0 }
+end
