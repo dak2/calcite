@@ -11,12 +11,14 @@ class Calcite
   OPTION = "Option Int".freeze
   # Not in TYPES: a table cannot be a parameter or a result.
   TABLE = "List (Int × Int)".freeze
+  # Not in DOMAIN: inference never guesses a pair. A signature must say so.
+  PAIR = "Int × Int".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
-            "Integer?" => OPTION }.freeze
+            "Integer?" => OPTION, "[Integer, Integer]" => PAIR }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
-  DOMAIN = TYPES.values - [OPTION]
+  DOMAIN = TYPES.values - [OPTION, PAIR]
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
   DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)
@@ -111,12 +113,28 @@ class Calcite
     comment = @comments[line]
     return unless comment&.start_with?("#:")
     @comments.delete(line)
-    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\])\z/.match(comment)
+    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\]|\[Integer, Integer\])\z/.match(comment)
     fail_at(node, "invalid signature") unless match
     args = match[1].strip
-    types = args.empty? ? [] : args.split(",", -1).map { |s| TYPES[s.strip] }
+    # Not split(","): a pair type `[Integer, Integer]` contains a comma.
+    types = args.empty? ? [] : split_types(args).map { |s| TYPES[s.strip] }
     fail_at(node, "unknown argument type") if types.include?(nil)
     [types, TYPES.fetch(match[2])]
+  end
+
+  def split_types(text)
+    parts = [""]
+    depth = 0
+    text.each_char do |ch|
+      depth += 1 if ch == "["
+      depth -= 1 if ch == "]"
+      if ch == "," && depth.zero?
+        parts << ""
+      else
+        parts.last << ch
+      end
+    end
+    parts
   end
 
   # Emit each callee before its callers. Only a method's own name resolves to
@@ -138,7 +156,8 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
-    previous = [@current, @self_function, @facts]
+    previous = [@current, @self_function, @facts, @pair_result]
+    @pair_result = result == PAIR
     @current = n.name
     # Not the caller's guards: the callee's locals are unrelated names.
     @facts = Set.new
@@ -151,7 +170,7 @@ class Calcite
     else
       code, result = recursive_body(n, env, result)
     end
-    @current, @self_function, @facts = previous
+    @current, @self_function, @facts, @pair_result = previous
     measure = termination(n, env, calls) if !calls.empty? && !@constraints
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
   end
@@ -221,7 +240,7 @@ class Calcite
     end
     if n.is_a?(Ast::MultiWriteNode)
       fail_at(n, "expected a result after the assignment") if rest.empty?
-      return sequence(divmod_writes(n) + rest, env, allow_return: allow_return)
+      return sequence(pair_writes(n, env) + rest, env, allow_return: allow_return)
     end
     if n.is_a?(Ast::LocalVariableWriteNode) || n.is_a?(Ast::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
@@ -232,7 +251,7 @@ class Calcite
     if n.is_a?(Ast::ReturnNode)
       args = n.arguments&.arguments || []
       fail_at(n, "expected one final return value") unless allow_return && rest.empty? && args.size == 1
-      return expression(args.first, env)
+      return expression(args.first, env, tail: true)
     end
     unless rest.empty?
       if allow_return && conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
@@ -248,23 +267,40 @@ class Calcite
     expression(n, env, tail: true)
   end
 
-  # Not a tuple type: `q, r = a.divmod(b)` becomes `q = a.div(b)` and `r = a % b`.
-  # Not a target read by the call: the second assignment would see the first.
-  def divmod_writes(n)
+  # Not a tuple pattern: `q, r = pair` becomes `q = pair[0]` and `r = pair[1]`, so every
+  # pair source (a parameter, a call, `divmod`) shares the indexing rules.
+  # Not a target read by the value: the second assignment would see the first.
+  def pair_writes(n, env)
     targets = n.lefts
-    call = n.value
     unless n.rest.nil? && n.rights.empty? && targets.size == 2 && targets.all?(Ast::LocalVariableTargetNode) &&
-           targets.map(&:name).uniq.size == 2 && call.is_a?(Ast::CallNode) && call.name == :divmod && call.receiver &&
-           !call.block && !call.safe_navigation? && call.arguments&.arguments&.size == 1
-      fail_at(n, "expected `q, r = a.divmod(b)` with two distinct locals")
+           targets.map(&:name).uniq.size == 2
+      fail_at(n, "expected `q, r = pair` with two distinct locals")
     end
-    fail_at(n, "expected targets that the call does not read") if reads?(call, targets.map(&:name))
-    divisor = call.arguments.arguments.first
-    [[:div, targets.first], [:%, targets.last]].map do |op, target|
-      arguments = Ast.build("ArgumentsNode", n.line, n.column, { "arguments" => [divisor] })
-      value = Ast.build("CallNode", n.line, n.column, { "name" => op, "receiver" => call.receiver, "arguments" => arguments })
+    fail_at(n, "expected a pair value") unless expression(n.value, env).last == PAIR
+    fail_at(n, "expected targets that the value does not read") if reads?(n.value, targets.map(&:name))
+    targets.each_with_index.map do |target, i|
+      index = Ast.build("IntegerNode", n.line, n.column, { "value" => i })
+      arguments = Ast.build("ArgumentsNode", n.line, n.column, { "arguments" => [index] })
+      value = Ast.build("CallNode", n.line, n.column, { "name" => :[], "receiver" => n.value, "arguments" => arguments })
       Ast.build("LocalVariableWriteNode", n.line, n.column, { "name" => target.name, "value" => value })
     end
+  end
+
+  # Not a computed index: a pair has exactly the elements 0 and 1.
+  def pair_element(n, left, args)
+    index = args.first
+    ok = args.size == 1 && index.is_a?(Ast::IntegerNode) && [0, 1].include?(index.value)
+    fail_at(n, "expected the index 0 or 1 on a pair") unless ok
+    ["(#{left}).#{index.value + 1}", "Int"]
+  end
+
+  # Not a new rule: both parts reuse the guarded `div` and `%` lowering.
+  def divmod_pair(n, left, divisor, env)
+    parts = %i[div %].map do |op|
+      part = Ast.build("CallNode", n.line, n.column, n.fields.merge("name" => op))
+      division(part, left, divisor, env).first
+    end
+    ["(#{parts.join(", ")})", PAIR]
   end
 
   def write_value(n, env)
@@ -459,7 +495,16 @@ class Calcite
     code
   end
 
-  def expect(n, env, type) = coerce(n, expression(n, env), type)
+  # Not a guess: a two-element array literal is a pair only where a signature wants one.
+  def expect(n, env, type)
+    return pair_literal(n, env) if type == PAIR && n.is_a?(Ast::ArrayNode)
+    coerce(n, expression(n, env), type)
+  end
+
+  def pair_literal(n, env)
+    fail_at(n, "expected two integers for a pair") unless n.elements.size == 2
+    "(#{n.elements.map { |item| expect(item, env, "Int") }.join(", ")})"
+  end
 
   def expression(n, env, tail: false)
     case n
@@ -474,6 +519,7 @@ class Calcite
     when Ast::InterpolatedStringNode then interpolation(n, env)
     when Ast::HashNode then [hash_table(n, env), TABLE]
     when Ast::ArrayNode
+      return [pair_literal(n, env), PAIR] if tail && @pair_result
       items = n.elements.map { |item| expect(item, env, "Int") }
       ["([#{items.join(", ")}] : List Int)", "List Int"]
     when Ast::IntegerNode then ["(#{n.value} : Int)", "Int"]
@@ -955,6 +1001,7 @@ class Calcite
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
+    return pair_element(n, left, args) if type == PAIR && n.name == :[]
     if type == "String"
       case n.name
       when :size, :length
@@ -1051,6 +1098,7 @@ class Calcite
       return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
     elsif args.size == 1
       return division(n, left, args.first, env) if type == "Int" && %i[/ div %].include?(n.name)
+      return divmod_pair(n, left, args.first, env) if type == "Int" && n.name == :divmod
       op = n.name.to_s
       if %w[== !=].include?(op)
         # Not ==: Ruby ignores Hash order, lists do not.

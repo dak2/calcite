@@ -1,0 +1,8 @@
+class Object
+  def swap: ([Integer, Integer]) -> [Integer, Integer]
+  def add_pairs: ([Integer, Integer], [Integer, Integer]) -> [Integer, Integer]
+  def pair_total: ([Integer, Integer]) -> Integer
+  def split_amount: (Integer, Integer) -> [Integer, Integer]
+  def share_and_rest: (Integer, Integer) -> Integer
+  def ordered: (Integer, Integer) -> [Integer, Integer]
+end

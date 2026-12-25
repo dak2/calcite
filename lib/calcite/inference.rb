@@ -125,8 +125,11 @@ class Calcite
                  equal_types(n, receiver, "List Int")
                  n.name == :any? ? "Bool" : "List Int"
                when :[]
-                 constrain(n, operands, [["List Int", "Int"]])
+                 constrain(n, operands, [["List Int", "Int"], [PAIR, "Int"]])
                  "Int"
+               when :divmod
+                 operands.each { |t| equal_types(n, t, "Int") }
+                 PAIR
                when :to_s
                  equal_types(n, receiver, "Int")
                  "String"

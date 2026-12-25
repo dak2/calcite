@@ -68,7 +68,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables pairs].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -147,6 +147,11 @@ Dir.mktmpdir do |dir|
                 doubled_total_loop1: small.product, first_steps: small.product, grouped_steps: small.product,
                 times_total: small.product, stride_cost: small.product(small), range_sum: small.product(small),
                 countdown_total: small.product, shadow_total: small.product, two_passes: small.product }
+            when "pairs"
+              small = (-4..4).to_a
+              pairs = small.product(small)
+              { swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
+                split_amount: small.product(small), share_and_rest: small.product(small), ordered: small.product(small) }
             when "guarded_division"
               small = (-7..7).to_a
               { average: small.product(small), share: small.product(small),

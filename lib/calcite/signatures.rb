@@ -29,7 +29,8 @@ class Calcite
     end
 
     def lean_type(type, loc)
-      TYPES.fetch(type) { raise Error, "#{loc}: unsupported RBS type #{type}" }
+      # Not the raw name: RBS prints a tuple as `[ Integer, Integer ]`.
+      TYPES.fetch(type.gsub("[ ", "[").gsub(" ]", "]")) { raise Error, "#{loc}: unsupported RBS type #{type}" }
     end
   end
 end
