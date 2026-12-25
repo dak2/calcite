@@ -130,3 +130,11 @@ end
 def doubled(xs)
   xs.collect { |x| x * 2 }
 end
+
+def ascending_prices(prices)
+  prices.sort { |a, b| a <=> b }
+end
+
+def descending_prices(prices)
+  prices.sort { |a, b| b <=> a }
+end

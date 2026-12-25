@@ -99,3 +99,7 @@ end
 def priciest(xs, n)
   n >= 0 ? xs.max(n) : []
 end
+
+def largest_plus_one(xs)
+  xs.empty? ? 0 : xs.sort { |a, b| b <=> a }.first + 1
+end

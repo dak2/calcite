@@ -31,3 +31,6 @@ theorem tripled_empty : tripled [] = [] := by decide
 theorem cheapest_example : cheapest [3, 1, 2, 1] 2 = [1, 1] := by simp [cheapest, priciest, List.mergeSort]
 
 theorem priciest_example : priciest [3, 1, 2, 3] 2 = [3, 3] := by simp [cheapest, priciest, List.mergeSort]
+
+theorem largest_plus_one_example : largest_plus_one [3, 9, 4] = 10 := by
+  simp [largest_plus_one, List.mergeSort]

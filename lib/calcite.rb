@@ -640,6 +640,26 @@ class Calcite
     ["(let left := #{left}; let right := #{right}; if left < right then (-1 : Int) else if left == right then 0 else 1)", "Int"]
   end
 
+  # Not an arbitrary comparator: Ruby's result is unspecified when it is inconsistent,
+  # so only `a <=> b` and `b <=> a` over the two parameters are accepted.
+  def sort_block(n, env)
+    list = expect(n.receiver, env, "List Int")
+    params = n.block.parameters
+    names = params.is_a?(Ast::BlockParametersNode) && params.locals.empty? ? params.parameters&.requireds : nil
+    unless names&.size == 2 && names.all?(Ast::RequiredParameterNode) && params.parameters.children == names && names.map(&:name).uniq.size == 2
+      fail_at(n.block, "expected two distinct explicit block parameters")
+    end
+    body = n.block.body
+    cmp = body.is_a?(Ast::StatementsNode) && body.body.size == 1 ? body.body.first : nil
+    ok = cmp.is_a?(Ast::CallNode) && cmp.name == :<=> && !cmp.block && cmp.arguments&.arguments&.size == 1 &&
+         cmp.receiver.is_a?(Ast::LocalVariableReadNode) && cmp.arguments.arguments.first.is_a?(Ast::LocalVariableReadNode)
+    first, second = names.map(&:name)
+    pair = ok ? [cmp.receiver.name, cmp.arguments.arguments.first.name] : []
+    fail_at(n.block, "expected `a <=> b` or `b <=> a` over the block parameters") unless [[first, second], [second, first]].include?(pair)
+    order = pair == [first, second] ? "<=" : ">="
+    ["(List.mergeSort #{list} (fun a b => decide (a #{order} b)))", "List Int"]
+  end
+
   # Not a runtime check: Ruby raises ArgumentError for a negative count, and
   # toNat would clamp it to 0. A guard must rule that out. Not an upper bound for
   # locals: Ruby also raises RangeError from 2**63, and no guard here proves less.
@@ -752,8 +772,9 @@ class Calcite
   end
 
   def proved_nonempty?(list)
-    # sort, uniq, and reverse keep a list nonempty.
-    if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments && !list.block
+    # sort, uniq, and reverse keep a list nonempty. A sort block is checked when the call compiles.
+    if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments &&
+       (!list.block || list.name == :sort)
       return proved_nonempty?(list.receiver)
     end
     list.is_a?(Ast::LocalVariableReadNode) &&
@@ -877,6 +898,7 @@ class Calcite
       return array_fold(n, args.first, env)
     end
     if n.block
+      return sort_block(n, env) if n.name == :sort && n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty?
       unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)
         fail_at(n, "unsupported block call")
       end
