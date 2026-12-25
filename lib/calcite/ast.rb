@@ -28,6 +28,9 @@ class Calcite
       def right = @fields["right"]
       def conditions = @fields["conditions"]
       def elements = @fields["elements"]
+      def lefts = @fields["lefts"]
+      def rights = @fields["rights"]
+      def rest = @fields["rest"]
       def parts = @fields["parts"]
       def parameters = @fields["parameters"]
       def requireds = @fields["requireds"]
@@ -77,6 +80,8 @@ class Calcite
     class LocalVariableReadNode < Node; end
     class LocalVariableWriteNode < Node; end
     class LocalVariableOperatorWriteNode < Node; end
+    class LocalVariableTargetNode < Node; end
+    class MultiWriteNode < Node; end
     class ReturnNode < Node; end
     class IfNode < Node; end
     class UnlessNode < Node; end
@@ -114,6 +119,8 @@ class Calcite
       when "LocalVariableReadNode" then LocalVariableReadNode.new(type, line, column, fields)
       when "LocalVariableWriteNode" then LocalVariableWriteNode.new(type, line, column, fields)
       when "LocalVariableOperatorWriteNode" then LocalVariableOperatorWriteNode.new(type, line, column, fields)
+      when "LocalVariableTargetNode" then LocalVariableTargetNode.new(type, line, column, fields)
+      when "MultiWriteNode" then MultiWriteNode.new(type, line, column, fields)
       when "ReturnNode" then ReturnNode.new(type, line, column, fields)
       when "IfNode" then IfNode.new(type, line, column, fields)
       when "UnlessNode" then UnlessNode.new(type, line, column, fields)

@@ -151,7 +151,8 @@ Dir.mktmpdir do |dir|
               small = (-7..7).to_a
               { average: small.product(small), share: small.product(small),
                 divisible?: small.product(small), per_item: small.product(small),
-                remainder_of: small.product(small), floor_div: small.product(small) }
+                remainder_of: small.product(small), floor_div: small.product(small),
+                split_time: small.product(small), floor_pair: small.product(small) }
             when "guarded_arrays"
               idx = (-3..5).to_a
               { element: lists.product(idx), head_or: lists.product(ints), last_or_zero: lists.product,
