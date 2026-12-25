@@ -655,7 +655,7 @@ class Calcite
          cmp.receiver.is_a?(Ast::LocalVariableReadNode) && cmp.arguments.arguments.first.is_a?(Ast::LocalVariableReadNode)
     first, second = names.map(&:name)
     pair = ok ? [cmp.receiver.name, cmp.arguments.arguments.first.name] : []
-    fail_at(n.block, "expected `a <=> b` or `b <=> a` over the block parameters") unless pair == [first, second] || pair == [second, first]
+    fail_at(n.block, "expected `a <=> b` or `b <=> a` over the block parameters") unless [[first, second], [second, first]].include?(pair)
     order = pair == [first, second] ? "<=" : ">="
     ["(List.mergeSort #{list} (fun a b => decide (a #{order} b)))", "List Int"]
   end
