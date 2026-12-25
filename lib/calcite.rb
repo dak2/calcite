@@ -707,7 +707,7 @@ class Calcite
   end
 
   # Not a guard: `fetch(i, default)` gives the default for any out-of-range index, and a negative index counts from the end.
-  # Not a RangeError: an index beyond 64 bits raises in Ruby, but this total definition returns a value.
+  # Not a RangeError: an index outside signed 64-bit raises in Ruby, but this total definition returns a value.
   def list_fetch(left, index, fallback)
     ["(let list := #{left}; let wanted := #{index}; let fallback := #{fallback}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then fallback else List.getD list slot.toNat fallback)", "Int"]
   end

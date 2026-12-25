@@ -133,7 +133,7 @@ Calcite uses Lean's `collectAxioms` to reject declarations in `Proofs.lean` that
 
 ## Supported Ruby
 
-- **Integer range** — Integers are unbounded. Indexes and counts (`fetch`, `take`, `drop`, `rotate`, `*`, `first(n)`, `last(n)`, `min(n)`, `max(n)`) must fit Ruby's native integer range, including intermediate values such as `i * i`. Calcite rejects literals outside it, but it does not check computed values.
+- **Integer range** — Integers are unbounded. Indexes and counts (`fetch`, `take`, `drop`, `rotate`, `*`, `first(n)`, `last(n)`, `min(n)`, `max(n)`) must fit Ruby's native integer range (signed 64-bit), including intermediate values such as `i * i`. Calcite rejects literals outside it, but it does not check computed values.
 - **Methods** — Top-level `snake_case` methods with required positional arguments. Names may end in `?`. Methods may call each other in any order without a receiver. Mutual recursion is rejected. See [helper examples](examples/helpers.rb).
 - **Recursion** — A method may call itself if one integer argument shrinks by a positive literal in every recursive call, such as `fact(n - 1)`. Calcite infers the result type and emits `termination_by`. Lean proves termination, so a guard like `n <= 0` is required. Calcite rejects other shapes. See [recursion examples](examples/recursion.rb).
 - **Loops** — A `while` loop may assign existing locals with `=`, `+=`, `-=` or `*=`, and must be followed by the result. Calcite turns it into a tail-recursive Lean helper over the locals in scope. One condition must compare an integer that moves by a positive literal toward a bound the loop does not change, such as `i += 1` with `i < n`. Lean proves termination. `n.times`, `a.upto(b)` and `a.downto(b)` with a block of assignments work the same way, with an optional block parameter. The bounds are evaluated once, and the parameter is block-local, so it cannot be assigned or shadowed. `until`, `begin ... end while`, `break` and `next` are rejected. See [loop examples](examples/loops.rb).
@@ -160,7 +160,7 @@ Conditions must be Boolean. Calcite rejects integers used as truthy values. Clas
 
 **Lean checks that the generated definitions satisfy the stated postconditions under the given preconditions.** Review the preconditions carefully. Contradictory assumptions make any conclusion provable. Preconditions do not become runtime checks.
 
-Calcite also assumes that every evaluated index or count fits Ruby's native integer range (see Integer range). Outside it Ruby raises `RangeError` while the Lean definition returns a value, so a proof also covers inputs where Ruby would raise.
+Calcite also assumes that every evaluated index or count fits Ruby's native integer range (see Integer range). Outside it Ruby raises `RangeError` while the Lean definition returns a value, so a proof also covers inputs where Ruby would raise. Staying in range does not rule out every exception: a count that is in range but too large still raises `ArgumentError` for `*` or `min(n)`/`max(n)` in Ruby, or `NoMemoryError` for a huge string repeat.
 
 Calcite assumes that Ruby's built-in operations and the methods it calls keep their original definitions. Neither Calcite nor Lydite has a formal proof of semantic preservation. The generated Ruby contains no proof terms. For review, keep the Ruby input, `Rules.lean`, `Proofs.lean`, tool versions, and generated output together.
 
