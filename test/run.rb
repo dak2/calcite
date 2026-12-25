@@ -107,7 +107,7 @@ Dir.mktmpdir do |dir|
                 first_eligible: lists.product(ints), first_overdue: lists.product,
                 discount_for: lists.product(ints), weighted_total: lists.product(ints),
                 smallest_or_zero: lists.product, largest_or_zero: lists.product, range_width: lists.product,
-                lowest: lists.product, highest: lists.product, occurrences: lists.product(ints), position: lists.product(ints), kept: lists.product(ints), kept_all: lists.product(ints), doubled: lists.product, first_big: lists.product(ints), first_at: lists.product(ints), position_of: lists.product(ints),
+                lowest: lists.product, highest: lists.product, occurrences: lists.product(ints), position: lists.product(ints), kept: lists.product(ints), kept_all: lists.product(ints), doubled: lists.product, ascending_prices: lists.product, descending_prices: lists.product, first_big: lists.product(ints), first_at: lists.product(ints), position_of: lists.product(ints),
                 leading_small: lists.product(ints), after_small: lists.product(ints), closest_to: lists.product(ints), priciest_after_tax: lists.product(ints),
                 qualifying: lists.product(ints), accumulate: lists.product(ints),
                 adjusted_total: lists.product(ints), scaled_sum: lists.product(ints),

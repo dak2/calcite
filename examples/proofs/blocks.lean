@@ -88,3 +88,9 @@ theorem kept_all_example : kept_all [1, 5, 9] 4 = [5, 9] := by
 
 theorem doubled_example : doubled [1, 2] = [2, 4] := by
   decide
+
+theorem ascending_prices_example : ascending_prices [3, 1, 2] = [1, 2, 3] := by
+  simp [ascending_prices, List.mergeSort]
+
+theorem descending_prices_example : descending_prices [3, 1, 2] = [3, 2, 1] := by
+  simp [descending_prices, List.mergeSort]
