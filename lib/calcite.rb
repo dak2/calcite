@@ -122,19 +122,20 @@ class Calcite
     [types, TYPES.fetch(match[2])]
   end
 
+  # Not String#<<: Spinel's string mutation is untested here, so parts are sliced.
   def split_types(text)
-    parts = [""]
+    parts = []
     depth = 0
-    text.each_char do |ch|
+    start = 0
+    text.size.times do |i|
+      ch = text[i, 1]
       depth += 1 if ch == "["
       depth -= 1 if ch == "]"
-      if ch == "," && depth.zero?
-        parts << ""
-      else
-        parts.last << ch
-      end
+      next unless ch == "," && depth.zero?
+      parts << text[start, i - start]
+      start = i + 1
     end
-    parts
+    parts << text[start, text.size - start]
   end
 
   # Emit each callee before its callers. Only a method's own name resolves to

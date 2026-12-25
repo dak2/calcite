@@ -61,3 +61,8 @@ end
 def element_or(xs, i, fallback)
   xs.fetch(i, fallback)
 end
+
+#: (Integer) -> Array[Integer]
+def doubled_pair_list(x)
+  [x, x + 1]
+end
