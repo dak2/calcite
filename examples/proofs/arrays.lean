@@ -32,3 +32,7 @@ theorem element_or_before_start : element_or [1, 2, 3] (-4) 9 = 9 := by decide
 theorem doubled_pair_list_example : doubled_pair_list 3 = [3, 4] := by decide
 
 theorem lowest_edge_example : lowest_edge [1, 2, 3] = 10 := by decide
+
+theorem weighted_example : weighted [5, 6, 7] = [0, 6, 14] := by decide
+
+theorem numbered_total_example : numbered_total [5, 6, 7] = 38 := by decide

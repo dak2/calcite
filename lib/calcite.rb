@@ -643,6 +643,34 @@ class Calcite
     [term, result]
   end
 
+  # Not each_with_index or other indexed iterators: only map, whose result is an Array.
+  # Not a computed offset: the index starts at an integer literal, as in Ruby's with_index(1).
+  def indexed_map(n, args, env)
+    source = n.receiver
+    ok = source.is_a?(Ast::CallNode) && source.name == :map && source.receiver && !source.arguments && !source.block &&
+         !source.safe_navigation? && n.block.is_a?(Ast::BlockNode) && args.size <= 1
+    fail_at(n, "expected map.with_index with a block") unless ok
+    offset = args.empty? ? 0 : literal_value(args.first)
+    fail_at(n, "expected an integer literal offset") unless offset
+    list = expect(source.receiver, env, "List Int")
+    block = n.block
+    params = block.parameters
+    if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
+      list_params = params.parameters
+      item, index = list_params&.requireds
+    end
+    unless item.is_a?(Ast::RequiredParameterNode) && index.is_a?(Ast::RequiredParameterNode) &&
+           list_params.children == [item, index] && item.name != index.name
+      fail_at(block, "expected two distinct explicit block parameters")
+    end
+    unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
+      fail_at(block, "expected a single block expression")
+    end
+    scope = env.merge(item.name => "Int", index.name => "Int")
+    body = forgetting([item.name, index.name]) { expect(block.body.body.first, scope, "Int") }
+    ["(List.mapIdx (fun (position : Nat) (#{local(item.name)} : Int) => let #{local(index.name)} : Int := Int.ofNat position + (#{offset} : Int); #{body}) #{list})", "List Int"]
+  end
+
   # Not reduce without an initial value: an empty array gives nil there. Not symbols: blocks only.
   # Not facts about the accumulator: it changes on every step.
   def array_fold(n, initial, env)
@@ -985,6 +1013,7 @@ class Calcite
       fail_at(n, "expected one initial value and a block") unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.one?
       return array_fold(n, args.first, env)
     end
+    return indexed_map(n, args, env) if n.block && n.name == :with_index
     if n.block
       return sort_block(n, env) if n.name == :sort && n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty?
       unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)
