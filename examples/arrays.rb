@@ -64,5 +64,5 @@ end
 
 #: (Array[Integer]) -> Integer
 def lowest_edge(xs)
-  xs.fetch(-(9223372036854775807), 7) + xs.fetch((-1), 0)
+  xs.fetch(-9223372036854775808, 7) + xs.fetch((-1), 0)
 end
