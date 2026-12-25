@@ -996,7 +996,7 @@ class Calcite
         if args.size == 2
           # Not an index past 64 bits: Ruby raises RangeError there, but the Lean total function would not.
           index = args.first
-          fail_at(index, "expected an index within 64 bits") if index.is_a?(Ast::IntegerNode) && index.value.abs >= 2**63
+          fail_at(index, "expected an index within 64 bits") if index.is_a?(Ast::IntegerNode) && (index.value >= 2**63 || index.value < -(2**63))
           return list_fetch(left, expect(index, env, "Int"), expect(args[1], env, "Int"))
         end
       when :[]
