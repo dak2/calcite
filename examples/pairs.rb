@@ -1,0 +1,65 @@
+def swap(pair)
+  [pair[1], pair[0]]
+end
+
+def add_pairs(left, right)
+  [left[0] + right[0], left[1] + right[1]]
+end
+
+def pair_total(pair)
+  a, b = pair
+  a + b
+end
+
+def split_amount(total, parts)
+  return [0, 0] if parts <= 0
+  total.divmod(parts)
+end
+
+def share_and_rest(total, parts)
+  return 0 if parts <= 0
+  share, rest = split_amount(total, parts)
+  share * 10 + rest
+end
+
+def ordered(a, b)
+  a <= b ? [a, b] : [b, a]
+end
+
+def halve_pair(pair, n)
+  while n > 0
+    pair = n.divmod(2)
+    n -= 1
+  end
+  pair
+end
+
+def wrapped(a, b)
+  ([a, b])
+end
+
+def choose(flag, a, b)
+  flag > 0 ? [a, b] : [b, a]
+end
+
+def pick(flag, pair)
+  swap(flag > 0 ? [flag, flag] : pair)
+end
+
+def climb(n)
+  return [0, 0] if n <= 0
+  steps, total = climb(n - 1)
+  [steps + 1, total + n]
+end
+
+def chain(x, y)
+  return 0 if y == 0
+  x, y = x.divmod(y)
+  x + y
+end
+
+def depth(n)
+  return 0 if n <= 0
+  q, r = depth(n - 1).divmod(2)
+  q + r + 1
+end

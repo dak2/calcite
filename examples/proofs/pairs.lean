@@ -1,0 +1,19 @@
+import Rules
+
+open Rules
+
+theorem swap_twice (p : Int × Int) : swap (swap p) = p := by
+  simp [swap]
+
+theorem add_pairs_comm (p q : Int × Int) : add_pairs p q = add_pairs q p := by
+  simp [add_pairs, Int.add_comm]
+
+theorem split_amount_example : split_amount 17 5 = (3, 2) := by decide
+
+theorem split_amount_negative : split_amount (-7) 2 = (-4, 1) := by decide
+
+theorem ordered_example : ordered 5 2 = (2, 5) := by
+  simp [ordered]
+
+theorem depth_zero : depth 0 = 0 := by
+  simp [depth]

@@ -68,7 +68,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables pairs].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -116,7 +116,7 @@ Dir.mktmpdir do |dir|
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product,
                 excluding: lists.product(lists), excluding_zero: lists.product, extended_without: lists.product, without_extended: lists.product, minus_item: lists.product(ints),
-                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), lowest_edge: lists.product,
+                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product,
                 element_or: lists.product((-5..5).to_a, ints) }
             when "division"
               numbers = (ints + (-7..7).to_a).uniq.product
@@ -147,6 +147,13 @@ Dir.mktmpdir do |dir|
                 doubled_total_loop1: small.product, first_steps: small.product, grouped_steps: small.product,
                 times_total: small.product, stride_cost: small.product(small), range_sum: small.product(small),
                 countdown_total: small.product, shadow_total: small.product, two_passes: small.product }
+            when "pairs"
+              small = (-4..4).to_a
+              pairs = small.product(small)
+              { swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
+                split_amount: small.product(small), share_and_rest: small.product(small), ordered: small.product(small),
+                halve_pair: pairs.product(small), wrapped: small.product(small), choose: small.product(small, small),
+                pick: small.product(pairs), depth: (-2..12).to_a.product, climb: (-2..12).to_a.product, chain: small.product(small) }
             when "guarded_division"
               small = (-7..7).to_a
               { average: small.product(small), share: small.product(small),
