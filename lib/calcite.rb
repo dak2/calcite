@@ -632,7 +632,7 @@ class Calcite
 
   # Not a guard: `fetch(i, default)` gives the default for any out-of-range index, and a negative index counts from the end.
   def list_fetch(left, index, fallback)
-    ["(let list := #{left}; let wanted := #{index}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then #{fallback} else List.getD list slot.toNat #{fallback})", "Int"]
+    ["(let list := #{left}; let wanted := #{index}; let fallback := #{fallback}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then fallback else List.getD list slot.toNat fallback)", "Int"]
   end
 
   # Not Ordering: Ruby's <=> is the Integer -1, 0 or 1.
@@ -663,8 +663,20 @@ class Calcite
   # Not a runtime check: Ruby raises ArgumentError for a negative count, and
   # toNat would clamp it to 0. A guard must rule that out. Not an upper bound for
   # locals: Ruby also raises RangeError from 2**63, and no guard here proves less.
-  def list_count(arg, env)
-    return arg.value.to_s if arg.is_a?(Ast::IntegerNode) && arg.value >= 0 && arg.value < 2**63
+  RESULT_LIMIT = 2**31
+
+  # Not replicate alone: Ruby returns an empty receiver's repeat at once, however large the count.
+  def repeated_list(left, count)
+    ["(let list := #{left}; if list.isEmpty then [] else List.flatten (List.replicate #{count} list))", "List Int"]
+  end
+
+  def repeated_text(left, count)
+    ["(let text := #{left}; if text.isEmpty then \"\" else String.join (List.replicate #{count} text))", "String"]
+  end
+
+  # Not 2**63 for results: Ruby raises ArgumentError once a repeated or collected array is too big.
+  def list_count(arg, env, limit: 2**63)
+    return arg.value.to_s if arg.is_a?(Ast::IntegerNode) && arg.value >= 0 && arg.value < limit
     unless arg.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonnegative, arg.name])
       fail_at(arg, "expected a count proved nonnegative by a guard")
     end
@@ -931,7 +943,7 @@ class Calcite
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
       when :*
-        return ["(String.join (List.replicate #{list_count(args.first, env)} #{left}))", type] if args.size == 1
+        return repeated_text(left, list_count(args.first, env, limit: RESULT_LIMIT)) if args.size == 1
       when :<, :>, :<=, :>=
         return ["(decide (#{left} #{n.name} #{expect(args.first, env, type)}))", "Bool"] if args.size == 1
       when :<=>
@@ -967,7 +979,7 @@ class Calcite
         return ["(List.eraseDups #{left})", type] if args.empty?
       when :min, :max
         return list_extreme(n, left) if args.empty?
-        return list_extremes(n, left, list_count(args.first, env)) if args.size == 1
+        return list_extremes(n, left, list_count(args.first, env, limit: RESULT_LIMIT)) if args.size == 1
       when :take, :drop
         return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
       when :rotate
@@ -981,13 +993,18 @@ class Calcite
           return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
         end
       when :fetch
-        return list_fetch(left, expect(args.first, env, "Int"), expect(args[1], env, "Int")) if args.size == 2
+        if args.size == 2
+          # Not an index past 64 bits: Ruby raises RangeError there, but the Lean total function would not.
+          index = args.first
+          fail_at(index, "expected an index within 64 bits") if index.is_a?(Ast::IntegerNode) && index.value.abs >= 2**63
+          return list_fetch(left, expect(index, env, "Int"), expect(args[1], env, "Int"))
+        end
       when :[]
         return list_index(n, left, args.first, env) if args.size == 1
       when :+
         return ["(#{left} ++ #{expect(args.first, env, type)})", type] if args.size == 1
       when :*
-        return ["(List.flatten (List.replicate #{list_count(args.first, env)} #{left}))", type] if args.size == 1
+        return repeated_list(left, list_count(args.first, env, limit: RESULT_LIMIT)) if args.size == 1
       when :-, :&, :|
         return list_set_operation(n, left, expect(args.first, env, type)) if args.size == 1
       end
