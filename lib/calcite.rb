@@ -644,7 +644,7 @@ class Calcite
   end
 
   # Not each_with_index or other indexed iterators: only map, whose result is an Array.
-  # Not a computed offset: the index starts at an integer literal, as in Ruby's with_index(1).
+  # Not a computed offset: only a literal keeps the start provably an integer.
   def indexed_map(n, args, env)
     source = n.receiver
     ok = source.is_a?(Ast::CallNode) && source.name == :map && source.receiver && !source.arguments && !source.block &&
