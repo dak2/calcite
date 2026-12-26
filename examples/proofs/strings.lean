@@ -22,3 +22,18 @@ theorem plain_quote_example : plain_quote "x" = "<x>" := by decide
 theorem backwards_text_example : backwards_text "abc" = "cba" := by decide
 
 theorem compare_text_example : compare_text "a" "b" = -1 := by decide
+
+theorem dashed_example : dashed ["a", "", "bc"] = "a-bc" := by decide
+theorem dashed_empty : dashed [] = "" := by decide
+theorem shout_example : shout ["a", "b"] = ["a!", "b!"] := by decide
+theorem glued_example : glued ["ab", "cde", "f"] = "abf" := by decide
+theorem same_as_greeting_example : same_as_greeting? ["hi", "there"] = true := by decide
+
+theorem shout_length (xs : List String) : (shout xs).length = xs.length := by
+  simp [shout]
+
+theorem pick_length (xs : List String) (n : Int) : (pick xs n).length ≤ xs.length := by
+  simp [pick]
+  split <;> simp
+
+theorem longer_than_negative : longer_than ["ab", "cd"] (-1) = 0 := by decide

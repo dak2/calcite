@@ -65,3 +65,109 @@ end
 def compare_text(a, b)
   a <=> b
 end
+
+#: (Array[String]) -> String
+def dashed(codes)
+  codes.select { |s| !s.empty? }.join("-")
+end
+
+#: (Array[String]) -> Integer
+def total_chars(names)
+  names.map { |s| s.size }.sum
+end
+
+#: (Array[String]) -> Array[String]
+def shout(names)
+  names.map { |s| s + "!" }
+end
+
+#: (Array[String], Integer) -> Array[String]
+def pick(names, n)
+  n > 0 ? names : []
+end
+
+#: (Array[String]) -> String
+def glued(names)
+  names.reject { |s| s.size > 2 }.join
+end
+
+#: (Array[String]) -> bool
+def any_blank?(names)
+  names.any? { |s| s.empty? } && names.size > 1
+end
+
+#: (Array[String]) -> Integer
+def short_count(names)
+  names.count { |s| s.size < 2 }
+end
+
+#: (Array[String]) -> bool
+def same_as_greeting?(names)
+  names == ["hi", "there"] || names.empty?
+end
+
+#: (Array[String]) -> Integer
+def words_after(names)
+  names.size == 0 ? 0 : names.map { |s| s.size }.sum
+end
+
+#: (Array[String], Integer) -> Integer
+def longer_than(names, n)
+  return 0 if n < 0
+  names.count { |n| n.size > 1 }
+end
+
+def bang(s)
+  s + "!"
+end
+
+#: (Array[String]) -> Array[String]
+def banged(ws)
+  ws.map { |s| bang(s) }
+end
+
+#: (Array[String]) -> bool
+def listed?(ws)
+  ws.any?
+end
+
+#: (Array[String]) -> bool
+def unlisted?(ws)
+  ws == [] || ws != ["x"]
+end
+
+#: (Integer) -> Array[String]
+def staged(n)
+  x = n + 1
+  x > 5 ? [] : [x.to_s]
+end
+
+#: (Integer) -> Array[String]
+def zero_or_none(n)
+  n == 0 ? ["zero"] : (n > 0 ? [] : [])
+end
+
+#: (Integer) -> Array[String]
+def assigned_names(n)
+  names = n > 0 ? ["pos"] : []
+  names
+end
+
+def greeting
+  ["hi"]
+end
+
+#: (Array[String]) -> bool
+def parenthesised_empty?(ws)
+  ws == ([])
+end
+
+#: (Array[String], Integer) -> bool
+def branch_empty?(ws, n)
+  ws == (n > 0 ? [] : [])
+end
+
+#: (Array[String], Integer) -> bool
+def single_item?(ws, n)
+  ws == [n.to_s]
+end

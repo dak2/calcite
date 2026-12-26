@@ -43,6 +43,72 @@ mixed = Calcite.from_source(<<~RUBY).definitions
 RUBY
 check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
 
+# Not a text match: `[]` takes the expected string array type in branches, returns, loops, cases and arguments.
+empty_array_cases = [
+  "def f(ws, n); n > 0 ? [] : ws; end",
+  "def f(ws, n); n > 0 ? ws : []; end",
+  "def f(ws, n); n > 0 ? [] : [\"x\"]; end",
+  "def f(ws, n); n > 0 ? [\"x\"] : []; end",
+  "def f(ws, n); n > 0 ? [] : (n < -3 ? [\"a\"] : []); end",
+  "def f(ws, n)\n  return [] if n > 5\n  ws\nend",
+  "def f(ws, n)\n  return ws if n > 5\n  []\nend",
+  "def f(ws, n)\n  return [] if n > 5\n  [\"x\"]\nend",
+  "def f(ws, n)\n  x = []\n  x = ws\n  x\nend",
+  "def f(ws, n)\n  i = 0\n  while i < n\n    ws = ws.reject { |s| s.empty? }\n    i += 1\n  end\n  ws\nend",
+  "def f(ws, n)\n  case n\n  when 0 then []\n  else ws\n  end\nend",
+  "def f(ws, n)\n  case n\n  when 0 then ws\n  when 1 then []\n  else [\"z\"]\n  end\nend",
+  "def f(ws, n)\n  r = case n\n      when 0 then []\n      else ws\n      end\n  r\nend",
+  "def f(ws, n); g([], n); end\n#: (Array[String], Integer) -> Array[String]\ndef g(a, n); a; end",
+  "def f(ws, n); g(n > 0 ? [] : ws, n); end\n#: (Array[String], Integer) -> Array[String]\ndef g(a, n); a; end",
+  "def f(ws, n); ws.select { |s| s.size > n }; end",
+  "def f(ws, n); ws.size > n ? ws.reject { |s| s.empty? } : []; end",
+  "def f(ws, n); n == 0 ? [] : ws.map { |s| s + \"!\" }; end",
+  "def f(ws, n); [] ; end",
+  "def f(ws, n); ws == [] ? [\"empty\"] : ws; end",
+  "def f(ws, n); ws != [] ? ws : []; end",
+  "def f(ws, n); (ws == [] || n > 0) ? [] : ws; end",
+  "def f(ws, n)\n  if n > 0\n    []\n  else\n    ws\n  end\nend",
+  "def f(ws, n)\n  if n > 0\n    x = ws\n    x\n  else\n    []\n  end\nend",
+  "def f(ws, n)\n  unless n > 0\n    []\n  else\n    ws\n  end\nend",
+  "def f(ws, n); ws.empty? ? [] : [ws.join(\"-\")]; end"
+]
+empty_array_cases.each do |body|
+  source = body.start_with?("def f(ws, n)") ? "#: (Array[String], Integer) -> Array[String]\n#{body}" : body
+  [source, "#{source}\n\ndef bump(n)\n  n + 1\nend\n"].each do |text|
+    Calcite.from_source(text).definitions
+  rescue Calcite::Error => e
+    raise "rejected #{text}: #{e.message}"
+  end
+end
+puts "#{empty_array_cases.size} empty array cases accepted"
+
+# Not a hint from the old type: a new value decides the local's type, so a method's Lean never depends on its neighbours.
+retyped = {
+  "#: (Array[String]) -> Integer\ndef f(ws); ws = [1]; ws.sum; end" => "(let v_ws := ([(1 : Int)] : List Int);",
+  "#: (Array[String]) -> Array[String]\ndef f(ws); ws = [\"a\"]; ws; end" => "(let v_ws := ([\"a\"] : List String); v_ws)",
+  "def f(n); x = [\"a\"]; x = [n]; x; end" => "(v_n : Int) : List Int :="
+}
+retyped.each do |source, expected|
+  lean = Calcite.from_source(source).definitions.to_s
+  check(lean.include?(expected), "#{source}\n#{lean}")
+end
+neighbours = [
+  "def other(n)\n  n + 1\nend",
+  "#: (Array[String]) -> Array[String]\ndef other(ws)\n  n = ws.size\n  n > 0 ? [] : ws\nend",
+  "#: (Array[String]) -> Array[String]\ndef other(ws)\n  ws\nend"
+]
+alone = retyped.keys.map { |source| Calcite.from_source(source).definitions.to_s }
+retyped.keys.zip(alone).each do |source, lean|
+  neighbours.each do |extra|
+    together = Calcite.from_source("#{source}\n\n#{extra}").definitions.to_s
+    check(together.include?(lean[/def «f».*?:=\n.*?\n/m]), "#{source} next to #{extra}\n#{together}")
+    # Not a second entry point: --compare and calcite-core build with Calcite.new, so they must agree.
+    input = Calcite::Front.load("#{source}\n\n#{extra}")
+    check(Calcite.new(input).definitions == together, "Calcite.new differs for #{source}")
+  end
+end
+puts "#{retyped.size} retyped locals typed by their new value and unchanged by neighbours"
+
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|
   Calcite.from_source(source, rbs: rbs).definitions
@@ -152,7 +218,12 @@ Dir.mktmpdir do |dir|
             when "strings"
               texts = ["", "a", "ab", "cab", "café", "é", "e\u0301", "🔷", "a\0b", "\"\\\n"]
               pairs = texts.product(texts)
+              wlists = [[], [""], ["a"], ["a", "", "bc"], ["café", "e\u0301"], ["x", "x"], ["hi", "there"], ["🔷", "cab", ""]]
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
+                dashed: wlists.product, total_chars: wlists.product, shout: wlists.product, pick: wlists.product(ints),
+                glued: wlists.product, any_blank?: wlists.product, short_count: wlists.product,
+                same_as_greeting?: wlists.product, bang: texts.product, banged: wlists.product, listed?: wlists.product, unlisted?: wlists.product,
+                staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]], parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints), longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
                 before_m: texts.product, ordered: pairs, after_m: texts.product, at_least: pairs,
                 price_label: texts.product(ints), digits: ints.product,

@@ -18,15 +18,17 @@ class Calcite
   PAIRS = "List (Int × Int)".freeze
   # Not a stored value: a local or result is rejected, so it is only consumed or compared in place.
   PARTITION = "List Int × List Int".freeze
+  # Not in DOMAIN: inference never guesses an array of strings. A signature or a string literal says so.
+  STRINGS = "List String".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
   # Not in NULLABLE: an integer and a pair meet nil as different Options.
   PAIR_OPTION = "Option (Int × Int)".freeze
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
             "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
-            "[Integer, Integer]?" => PAIR_OPTION }.freeze
+            "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
-  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION]
+  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION, STRINGS]
   # Not only TYPES: a partition or a table has no signature type but still joins its own kind.
   EQUATABLE = (TYPES.values + [PARTITION, TABLE]).freeze
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
@@ -126,7 +128,7 @@ class Calcite
     comment = @comments[line]
     return unless comment&.start_with?("#:")
     @comments.delete(line)
-    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\]|\[Integer, Integer\])\z/.match(comment)
+    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\]|Array\[String\]|\[Integer, Integer\])\z/.match(comment)
     fail_at(node, "invalid signature") unless match
     args = match[1].strip
     # Not split(","): a pair type `[Integer, Integer]` contains a comma.
@@ -170,8 +172,8 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
-    previous = [@current, @self_function, @facts, @pair_result]
-    @pair_result = [PAIR, PAIR_OPTION].include?(result)
+    previous = [@current, @self_function, @facts, @result_want]
+    @result_want = [PAIR, PAIR_OPTION, STRINGS].include?(result) ? result : nil
     @current = n.name
     # Not the caller's guards: the callee's locals are unrelated names.
     @facts = Set.new
@@ -185,7 +187,7 @@ class Calcite
     else
       code, result = recursive_body(n, env, result)
     end
-    @current, @self_function, @facts, @pair_result = previous
+    @current, @self_function, @facts, @result_want = previous
     measure = termination(n, env, calls) if !calls.empty? && !@constraints
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
   end
@@ -236,12 +238,12 @@ class Calcite
     arg.receiver.name == name && amount&.size == 1 && amount.first.is_a?(Ast::IntegerNode) && amount.first.value.positive?
   end
 
-  def sequence(nodes, env, allow_return: true)
+  def sequence(nodes, env, allow_return: true, want: nil)
     n, *rest = nodes
     if n.is_a?(Ast::WhileNode)
       fail_at(n, "expected a result after the loop") if rest.empty?
       call, names = loop_call(n, env)
-      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return) }
+      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return, want: want) }
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(match #{call} with | #{pattern} => #{body})", result]
     end
@@ -249,38 +251,38 @@ class Calcite
       fail_at(n, "expected a result after the loop") if rest.empty?
       setup, loop, scope = counted_loop(n, env)
       call, names = loop_call(loop, scope)
-      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return) }
+      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return, want: want) }
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(#{setup} (match #{call} with | #{pattern} => #{body}))", result]
     end
-    return pair_assignment(n, rest, env, allow_return) if n.is_a?(Ast::MultiWriteNode)
+    return pair_assignment(n, rest, env, allow_return, want) if n.is_a?(Ast::MultiWriteNode)
     if n.is_a?(Ast::LocalVariableWriteNode) || n.is_a?(Ast::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
       return [value, type] if rest.empty?
-      body, result = forgetting([n.name]) { sequence(rest, env.merge(n.name => type), allow_return: allow_return) }
+      body, result = forgetting([n.name]) { sequence(rest, env.merge(n.name => type), allow_return: allow_return, want: want) }
       return ["(let #{local(n.name)} := #{value}; #{body})", result]
     end
     if n.is_a?(Ast::ReturnNode)
       args = n.arguments&.arguments || []
       fail_at(n, "expected one final return value") unless allow_return && rest.empty? && args.size == 1
-      return expression(args.first, env, tail: true)
+      return expression(args.first, env, tail: true, want: want)
     end
     unless rest.empty?
       if allow_return && conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
          n.statements.body.first.is_a?(Ast::ReturnNode)
         # The guard is `return x if c`: the statements run when c holds, the rest when it fails.
         holds = !n.is_a?(Ast::UnlessNode)
-        yes = assuming(n.predicate, holds) { sequence(n.statements.body, env) }
-        no = assuming(n.predicate, !holds) { sequence(rest, env) }
+        yes = assuming(n.predicate, holds) { sequence(n.statements.body, env, want: want) }
+        no = assuming(n.predicate, !holds) { sequence(rest, env, want: want) }
         return branch(n, yes, no, env)
       end
       fail_at(n, "only assignments and return guards may precede the result")
     end
-    expression(n, env, tail: true)
+    expression(n, env, tail: true, want: want)
   end
 
   # Not two index reads: `q, r = f(n - 1)` would call f twice, so the pair is bound once.
-  def pair_assignment(n, rest, env, allow_return)
+  def pair_assignment(n, rest, env, allow_return, want = nil)
     targets = n.lefts
     unless n.rest.nil? && n.rights.empty? && targets.size == 2 && targets.all?(Ast::LocalVariableTargetNode) &&
            targets.map(&:name).uniq.size == 2
@@ -292,7 +294,7 @@ class Calcite
     names = targets.map(&:name)
     part = type == PARTITION ? "List Int" : "Int"
     body, result = forgetting(names) do
-      sequence(rest, env.merge(names.first => part, names.last => part), allow_return: allow_return)
+      sequence(rest, env.merge(names.first => part, names.last => part), allow_return: allow_return, want: want)
     end
     ["(match #{value} with | (#{names.map { |name| local(name) }.join(", ")}) => #{body})", result]
   end
@@ -315,6 +317,10 @@ class Calcite
   end
 
   def write_value(n, env)
+    # Not a typed `[]`: its element type would depend on later uses, which changes inferred signatures.
+    if env[n.name] == STRINGS && n.value.is_a?(Ast::ArrayNode) && n.value.elements.empty?
+      fail_at(n, "cannot assign [] to a string array; return it or compare with it instead")
+    end
     value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
     fail_at(n, "expected `a, b = xs.partition { ... }`") if type == PARTITION
@@ -492,6 +498,8 @@ class Calcite
       want = types.include?(PAIR) || types.include?(PAIR_OPTION) ? PAIR_OPTION : OPTION
       return [coerce(n, a, want), coerce(n, b, want), want]
     end
+    return [coerce(n, a, STRINGS), coerce(n, b, STRINGS), STRINGS] if types.include?(STRINGS)
+
     equal_types(n, a.last, b.last)
     [a.first, b.first, a.last]
   end
@@ -499,6 +507,8 @@ class Calcite
   def coerce(n, pair, want)
     code, type = pair
     return code if type.is_a?(String) && type == want
+    # Not only the hint: a bare `[]` that reached here untyped is still an empty string array.
+    return "([] : List String)" if want == STRINGS && code == "([] : List Int)"
     if want == PAIR_OPTION
       return "(none : Option (Int × Int))" if type == NIL
       return "(some #{code})" if type == PAIR
@@ -516,14 +526,14 @@ class Calcite
 
   # Not a guess: a two-element array literal is a pair only where a signature wants one.
   # Not tail: a pair argument must not let a branch assign locals the caller then sees.
-  def expect(n, env, type) = coerce(n, expression(n, env, pair: [PAIR, PAIR_OPTION].include?(type)), type)
+  def expect(n, env, type) = coerce(n, expression(n, env, want: type), type)
 
   def pair_literal(n, env)
     fail_at(n, "expected two integers for a pair") unless n.elements.size == 2
     "(#{n.elements.map { |item| expect(item, env, "Int") }.join(", ")})"
   end
 
-  def expression(n, env, tail: false, pair: false)
+  def expression(n, env, tail: false, want: nil)
     case n
     when Ast::ConstantReadNode
       @constants.fetch(n.name) { fail_at(n, "unknown constant #{n.name}") }
@@ -536,7 +546,15 @@ class Calcite
     when Ast::InterpolatedStringNode then interpolation(n, env)
     when Ast::HashNode then [hash_table(n, env), TABLE]
     when Ast::ArrayNode
-      return [pair_literal(n, env), PAIR] if pair || (tail && @pair_result)
+      hint = want || (tail && @result_want)
+      return [pair_literal(n, env), PAIR] if [PAIR, PAIR_OPTION].include?(hint)
+      # Not a text match: the expected type reaches `[]` through branches and tails.
+      return ["([] : List String)", STRINGS] if hint == STRINGS && n.elements.empty?
+
+      if hint == STRINGS || n.elements.any?(Ast::StringNode)
+        items = n.elements.map { |item| expect(item, env, "String") }
+        return ["([#{items.join(", ")}] : List String)", STRINGS]
+      end
       items = n.elements.map { |item| expect(item, env, "Int") }
       ["([#{items.join(", ")}] : List Int)", "List Int"]
     when Ast::IntegerNode then ["(#{n.value} : Int)", "Int"]
@@ -547,7 +565,7 @@ class Calcite
       read_local(n, env)
     when Ast::ParenthesesNode
       fail_at(n, "expected one expression") unless n.body.is_a?(Ast::StatementsNode) && n.body.body.size == 1
-      expression(n.body.body.first, env, tail: tail, pair: pair)
+      expression(n.body.body.first, env, tail: tail, want: want)
     when Ast::AndNode, Ast::OrNode
       op = n.is_a?(Ast::AndNode) ? "&&" : "||"
       left = expect(n.left, env, "Bool")
@@ -557,25 +575,30 @@ class Calcite
       alt = alternative(n)
       fail_at(n, "both branches required") unless n.statements && alt&.statements
       holds = !n.is_a?(Ast::UnlessNode)
-      other = assuming(n.predicate, !holds) do
-        alt.is_a?(Ast::ElseNode) ? branch_body(alt.statements, env, tail, pair) : expression(alt, env, tail: tail, pair: pair)
+      both = lambda do |hint|
+        no = assuming(n.predicate, !holds) do
+          alt.is_a?(Ast::ElseNode) ? branch_body(alt.statements, env, tail, hint) : expression(alt, env, tail: tail, want: hint)
+        end
+        [assuming(n.predicate, holds) { branch_body(n.statements, env, tail, hint) }, no]
       end
-      yes = assuming(n.predicate, holds) { branch_body(n.statements, env, tail, pair) }
+      yes, other = both.call(want)
+      # Not a text match: a string array in one branch is the hint for `[]` in the other.
+      yes, other = both.call(STRINGS) if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?("List Int")
       branch(n, yes, other, env)
-    when Ast::CaseNode then case_expression(n, env, tail, pair)
+    when Ast::CaseNode then case_expression(n, env, tail, want)
     when Ast::CallNode then call(n, env)
     else fail_at(n, "unsupported #{n.type}")
     end
   end
 
-  def case_expression(n, env, tail, pair)
+  def case_expression(n, env, tail, want)
     subject, type = expression(n.predicate, env) if n.predicate
     fail_at(n, "case requires a nonempty else") unless n.else_clause&.statements
-    code, result = branch_body(n.else_clause.statements, env, tail, pair)
+    code, result = branch_body(n.else_clause.statements, env, tail, want)
     # Fold from the last clause so the first matching when wins.
     n.conditions.reverse_each do |clause|
       fail_at(clause, "empty when branch") unless clause.statements
-      body = branch_body(clause.statements, env, tail, pair)
+      body = branch_body(clause.statements, env, tail, want)
       tests = clause.conditions.map { |item| case_test(item, env, type) }
       body, rest, result = join(clause, body, [code, result])
       code = "(if (#{tests.join(" || ")}) then #{body} else #{rest})"
@@ -600,11 +623,11 @@ class Calcite
     "((decide (#{low} <= caseValue)) && (decide (caseValue #{op} #{high})))"
   end
 
-  def branch_body(stmts, env, tail, pair)
+  def branch_body(stmts, env, tail, want)
     # Branch-local bindings are safe only when no later statement can read them.
-    return sequence(stmts.body, env, allow_return: false) if tail
+    return sequence(stmts.body, env, allow_return: false, want: want) if tail
     fail_at(stmts, "expected a single branch expression") unless stmts.body.size == 1
-    expression(stmts.body.first, env, pair: pair)
+    expression(stmts.body.first, env, want: want)
   end
 
   # Lean function, required block result, call result.
@@ -720,6 +743,8 @@ class Calcite
                       else
                         expression(n.receiver, env)
                       end
+    return string_block(n, list, env) if list_type == STRINGS
+
     pairs = list_type == PAIRS
     list = coerce(n.receiver, [list, list_type], "List Int") unless pairs
     fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
@@ -765,6 +790,39 @@ class Calcite
   # Not a computed pair: only a literal `[a, b]` as the whole block makes pairs, as the result type must be certain.
   def pair_builder?(name, block)
     %i[map collect].include?(name) && block.body.body.first.is_a?(Ast::ArrayNode)
+  end
+
+  STRING_BLOCKS = %i[select filter find_all reject count all? any? none? map collect].freeze
+
+  # Not the Int block path: the parameter is a String, and `map` takes its result type from the body.
+  def string_block(n, list, env)
+    args = n.arguments&.arguments || []
+    fail_at(n, "expected select, reject, count, all?, any?, none? or map on an array of strings") unless STRING_BLOCKS.include?(n.name) && args.empty?
+    param = counted_param(n.block)
+    fail_at(n.block, "expected one explicit block parameter") unless param
+    body = n.block.body
+    fail_at(n.block, "expected a single block expression") unless body.is_a?(Ast::StatementsNode) && body.body.size == 1
+    inner = env.merge(param => "String")
+    fun = lambda do |code|
+      "(fun (#{local(param)} : String) => #{code})"
+    end
+    if %i[map collect].include?(n.name)
+      code, type = forgetting([param]) { expression(body.body.first, inner) }
+      # Not a guess: an unannotated helper's result is a variable, and a string is the usual one.
+      type = constrain(n, [type], [["String"]]) && "String" if type.is_a?(Array)
+      fail_at(n, "expected a String or Integer block result") unless %w[String Int].include?(type)
+      return ["(#{list}.map #{fun.call(code)})", type == "String" ? STRINGS : "List Int"]
+    end
+    test = forgetting([param]) { expect(body.body.first, inner, "Bool") }
+    test = "(!#{test})" if n.name == :reject
+    kept = "(#{list}.filter #{fun.call(test)})"
+    case n.name
+    when :count then ["(Int.ofNat (List.length #{kept}))", "Int"]
+    when :all? then ["(#{list}.all #{fun.call(test)})", "Bool"]
+    when :any? then ["(#{list}.any #{fun.call(test)})", "Bool"]
+    when :none? then ["(!(#{list}.any #{fun.call(test)}))", "Bool"]
+    else [kept, STRINGS]
+    end
   end
 
   # Not a general pair: a block over an array of pairs takes `|p|` or `|a, b|` and returns an integer or Boolean.
@@ -1237,6 +1295,17 @@ class Calcite
       end
     end
     return int_range(n, left, args, env) if type == "Int" && %i[clamp between?].include?(n.name) && args.size == 2
+    if type == STRINGS
+      case n.name
+      when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
+      when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
+      when :any? then return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+      # Not to_s on elements: Ruby's join converts, but only a String separator and elements are modelled.
+      when :join
+        return ["(String.join #{left})", "String"] if args.empty?
+        return ["(String.intercalate #{expect(args.first, env, "String")} #{left})", "String"] if args.size == 1
+      end
+    end
     if type == PAIRS
       case n.name
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
@@ -1327,7 +1396,7 @@ class Calcite
       if %w[== !=].include?(op)
         # Not ==: Ruby ignores Hash order, lists do not.
         fail_at(n, "unsupported Hash comparison") if type == TABLE
-        right, right_type = expression(args.first, env)
+        right, right_type = expression(args.first, env, want: type == STRINGS ? STRINGS : nil)
         fail_at(n, "unsupported nullable pair comparison") if [type, right_type].include?(PAIR_OPTION)
         if NULLABLE.include?(type) || NULLABLE.include?(right_type)
           return ["(#{coerce(n, [left, type], OPTION)} #{op} #{coerce(n, [right, right_type], OPTION)})", "Bool"]

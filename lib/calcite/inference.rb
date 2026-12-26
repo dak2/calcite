@@ -58,7 +58,9 @@ class Calcite
     end
 
     def infer_operation(n, receiver, args, env)
-      arg_types = args.map { |arg| expression(arg, env).last }
+      # Not unified blindly: `[]` or `[x.to_s]` beside a string array is a string array.
+      hint = STRINGS if receiver == STRINGS && %i[== !=].include?(n.name)
+      arg_types = args.map { |arg| expression(arg, env, want: hint).last }
       operands = [receiver, *arg_types]
       result = case n.name
                when :==, :!=
@@ -83,8 +85,12 @@ class Calcite
                  constrain(n, operands, [["List Int", "Int"]])
                  n.name == :count ? "Int" : OPTION
                when :length, :size, :empty?
-                 constrain(n, operands, [["String"], ["List Int"], [PAIRS]])
+                 constrain(n, operands, [["String"], ["List Int"], [PAIRS], [STRINGS]])
                  n.name == :empty? ? "Bool" : "Int"
+               when :join
+                 fail_at(n, "expected zero or one argument") unless args.size <= 1
+                 constrain(n, operands, args.empty? ? [[STRINGS]] : [[STRINGS, "String"]])
+                 "String"
                when :start_with?, :end_with?
                  constrain(n, operands, [["String", "String"]])
                  "Bool"
@@ -125,7 +131,7 @@ class Calcite
                    "List Int"
                  end
                when :sort, :uniq, :any?
-                 equal_types(n, receiver, "List Int") unless n.name == :any? && receiver == PAIRS
+                 equal_types(n, receiver, "List Int") unless n.name == :any? && [PAIRS, STRINGS].include?(receiver)
                  n.name == :any? ? "Bool" : "List Int"
                when :[]
                  constrain(n, operands, [["List Int", "Int"], [PAIR, "Int"], [PAIRS, "Int"]])
