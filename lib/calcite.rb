@@ -638,7 +638,10 @@ class Calcite
       fail_at(block, "expected a single block expression")
     end
     op, expected, result = ARRAY_BLOCKS.fetch(n.name)
-    expected, result = PAIR, PAIRS if pair_builder?(n.name, block)
+    if pair_builder?(n.name, block)
+      expected = PAIR
+      result = PAIRS
+    end
     return pair_block(n, list, names, env, [op, expected, result]) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
