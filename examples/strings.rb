@@ -266,3 +266,27 @@ end
 def split_bab(text)
   text.split("bab")
 end
+
+#: (Array[String], Integer) -> Array[String]
+def emptied_after(names, n)
+  kept = names
+  n.times do |i|
+    kept = i > 1 ? [] : kept
+  end
+  kept
+end
+
+#: (Array[String], Integer) -> Array[String]
+def emptied_counted(names, n)
+  kept = names
+  n.times do
+    kept = n > 1 ? [] : kept
+  end
+  kept
+end
+
+#: (Array[String]) -> Array[String]
+def cleared(names)
+  names = []
+  names
+end

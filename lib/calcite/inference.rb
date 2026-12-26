@@ -45,7 +45,7 @@ class Calcite
         end
         break unless changed
       end
-      @empty_vars.transform_values { |type| type.include?(INTS) ? INTS : type.first }.compact
+      @empty_vars.transform_values { |type| type.include?(INTS) ? INTS : type.first }
     end
 
     # Not a guess: a block needs its element type now, so use what the constraints so far already settle.
@@ -58,10 +58,14 @@ class Calcite
 
     # One type variable per `[]`: an integer array unless a use says string array.
     def empty_list_var(n)
-      return [empty_list(@empty_types[n]), @empty_types[n]] unless @constraints
+      key = empty_key(n)
+      return [empty_list(@empty_types[key]), @empty_types[key]] unless @constraints
 
-      ["", @empty_vars[n] ||= [INTS, STRINGS]]
+      ["", @empty_vars[key] ||= [INTS, STRINGS]]
     end
+
+    # Not the node itself: a counted loop with a block parameter rebuilds its body, and a copy is the same `[]`.
+    def empty_key(n) = "#{n.line}:#{n.column}"
 
     def infer_types
       pending = @pending.dup
@@ -119,7 +123,7 @@ class Calcite
     end
 
     def infer_operation(n, receiver, args, env)
-      # Not unified blindly: `[]` or `[x.to_s]` beside a string array is a string array.
+      # Not unified blindly: `[x.to_s]` beside a string array is a string array.
       hint = STRINGS if receiver == STRINGS && %i[== !=].include?(n.name)
       arg_types = args.map { |arg| expression(arg, env, want: hint).last }
       operands = [receiver, *arg_types]

@@ -96,6 +96,8 @@ solved = {
   "#: (String) -> Array[String]\ndef f(t); ws = t.chars; ws = ([]); ws; end" => "(let v_ws := ([] : List String); v_ws)",
   "#: (Array[String]) -> bool\ndef f(xs); [] == xs; end" => "(([] : List String) == v_xs)",
   "#: (Array[String]) -> Integer\ndef f(xs); x = []; x.size; end" => "(let v_x := ([] : List Int);",
+  "#: (Array[String], Integer) -> Array[String]\ndef f(ws, n)\n  x = ws\n  n.times do |i|\n    x = n > 1 ? [] : x\n  end\n  x\nend" => "([] : List String)",
+  "#: (Array[String], Integer) -> String\ndef f(ws, n)\n  x = ws\n  1.upto(n) do |i|\n    x = i > 0 ? [] : x\n  end\n  x.join\nend" => "([] : List String)",
   "def f(n); x = []; x.size + n; end" => "(let v_x := ([] : List Int);"
 }
 solved.each do |source, expected|
@@ -286,7 +288,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,

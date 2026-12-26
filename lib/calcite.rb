@@ -528,7 +528,7 @@ class Calcite
     when Ast::ArrayNode
       hint = want || (tail && @result_want)
       return [pair_literal(n, env), PAIR] if [PAIR, PAIR_OPTION].include?(hint)
-      return empty_list_var(n) if n.elements.empty? && (@constraints || @empty_types.key?(n))
+      return empty_list_var(n) if n.elements.empty? && (@constraints || @empty_types.key?(empty_key(n)))
       if hint == STRINGS || n.elements.any?(Ast::StringNode)
         items = n.elements.map { |item| expect(item, env, STRING) }
         return [list_literal(items, STRINGS), STRINGS]
