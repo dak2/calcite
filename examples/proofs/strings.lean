@@ -58,3 +58,5 @@ theorem backwards_backwards (xs : List String) : backwards (backwards xs) = xs :
 
 theorem same_chars_example : same_chars? "ab" "ab" = true := by decide
 theorem split_bab_example : split_bab "ababab" = ["a", "ab"] := by decide_cbv
+
+theorem cleared_example : cleared ["a"] = [] := by decide

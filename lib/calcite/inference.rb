@@ -5,6 +5,68 @@ class Calcite
   module Inference
     private
 
+    # Not a check of the program: a file without unannotated methods is solved only for its `[]`,
+    # and a failure here leaves the precise errors to the compile that follows.
+    def solve_types
+      @empty_vars = {}
+      @empty_types = {}
+      return infer_types if @annotations.value?(nil)
+
+      pending = @pending.dup
+      begin
+        infer_types
+      rescue Error
+        @empty_types = settle_empty_lists
+        @constraints = nil
+        @functions.clear
+        @pending = pending
+        @facts = Set.new
+        @current = nil
+        @self_function = nil
+        @result_want = nil
+      end
+    end
+
+    # Not a verdict: the program is rejected later with a precise error, and this only decides
+    # each `[]` from the constraints that still hold, so that error is not blamed on a `[]`.
+    def settle_empty_lists
+      constraints = @constraints.reject { |_, _, choices| choices.empty? }
+      loop do
+        changed = false
+        constraints.each do |_, vars, choices|
+          rows = choices.select { |row| vars.each_index.all? { |i| vars[i].include?(row[i]) } }
+          next if rows.empty?
+
+          choices.replace(rows)
+          vars.each_with_index do |var, i|
+            allowed = rows.map { |row| row[i] }
+            changed = true if var.select! { |t| allowed.include?(t) }
+          end
+        end
+        break unless changed
+      end
+      @empty_vars.transform_values { |type| type.include?(INTS) ? INTS : type.first }
+    end
+
+    # Not a guess: a block needs its element type now, so use what the constraints so far already settle.
+    def settled(type)
+      return type unless @constraints && type.is_a?(Array) && type.include?(STRINGS)
+
+      propagate
+      type.one? ? type.first : type
+    end
+
+    # One type variable per `[]`: an integer array unless a use says string array.
+    def empty_list_var(n)
+      key = empty_key(n)
+      return [empty_list(@empty_types[key]), @empty_types[key]] unless @constraints
+
+      ["", @empty_vars[key] ||= [INTS, STRINGS]]
+    end
+
+    # Not the node itself: a counted loop with a block parameter rebuilds its body, and a copy is the same `[]`.
+    def empty_key(n) = "#{n.line}:#{n.column}"
+
     def infer_types
       pending = @pending.dup
       @constraints = []
@@ -20,6 +82,9 @@ class Calcite
         break if defaulted.empty?
         propagate
       end
+      defaulted = @empty_vars.values.select { |type| type.size > 1 && type.select! { |t| t == INTS } }
+      propagate unless defaulted.empty?
+      @empty_types = @empty_vars.transform_values(&:first)
 
       @functions.each do |name, f|
         @signatures[name] = f.env.map do |key, type|
@@ -58,7 +123,7 @@ class Calcite
     end
 
     def infer_operation(n, receiver, args, env)
-      # Not unified blindly: `[]` or `[x.to_s]` beside a string array is a string array.
+      # Not unified blindly: `[x.to_s]` beside a string array is a string array.
       hint = STRINGS if receiver == STRINGS && %i[== !=].include?(n.name)
       arg_types = args.map { |arg| expression(arg, env, want: hint).last }
       operands = [receiver, *arg_types]
@@ -138,9 +203,13 @@ class Calcite
                    constrain(n, operands, [[INTS, INT]])
                    INTS
                  end
-               when :sort, :uniq, :any?
-                 equal_types(n, receiver, INTS) unless n.name == :any? && [PAIRS, STRINGS].include?(receiver)
-                 n.name == :any? ? BOOL : INTS
+               when :sort, :uniq
+                 equal_types(n, receiver, INTS)
+                 INTS
+               when :any?
+                 # Not an identity test: a `[]` receiver is still a variable here.
+                 constrain(n, operands, [[INTS], [PAIRS], [STRINGS]])
+                 BOOL
                when :[]
                  constrain(n, operands, [[INTS, INT], [PAIR, INT], [PAIRS, INT]])
                  receiver == PAIRS ? PAIR : INT
