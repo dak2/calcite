@@ -73,3 +73,8 @@ theorem first_length_example : first_length ["abc"] = 3 := by decide
 
 theorem first_name_head (x : String) (xs : List String) : first_name (x :: xs) = x := by
   simp [first_name]
+
+theorem pair_joined_example : pair_joined "a" "b" = "a+b" := by decide
+
+theorem mixed_size_example (s : String) (n : Int) : mixed_size s n = 3 := by
+  simp [mixed_size]
