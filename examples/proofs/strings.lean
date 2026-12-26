@@ -73,3 +73,10 @@ theorem first_length_example : first_length ["abc"] = 3 := by decide
 
 theorem first_name_head (x : String) (xs : List String) : first_name (x :: xs) = x := by
   simp [first_name]
+
+theorem id_list_example : id_list [1, 2, 10] = "1,2,10" := by decide
+
+theorem labels_length (ids : List Int) : (labels ids).length = ids.length := by
+  simp [labels]
+
+theorem parity_names_example : parity_names [1, 2] = ["odd", "even"] := by decide
