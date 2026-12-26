@@ -10,15 +10,18 @@ class Calcite
   class Error < StandardError; end
   OPTION = "Option Int".freeze
   # Not in TYPES: a table cannot be a parameter or a result.
-  TABLE = "List (Int × Int)".freeze
+  # Not equal to PAIRS: a table is not an Array, though Lean prints both alike.
+  TABLE = "List ((Int × Int))".freeze
   # Not in DOMAIN: inference never guesses a pair. A signature must say so.
   PAIR = "Int × Int".freeze
+  # Not a result type: an array of pairs is only read, by blocks, as a parameter.
+  PAIRS = "List (Int × Int)".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
-            "Integer?" => OPTION, "[Integer, Integer]" => PAIR }.freeze
+            "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
-  DOMAIN = TYPES.values - [OPTION, PAIR]
+  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS]
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
   DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)
@@ -157,6 +160,7 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
+    fail_at(n, "an array of pairs cannot be returned") if result == PAIRS
     previous = [@current, @self_function, @facts, @pair_result]
     @pair_result = result == PAIR
     @current = n.name
@@ -613,21 +617,29 @@ class Calcite
 
   FOLDS = %i[inject reduce].freeze
 
+  PAIR_BLOCKS = %i[sum map collect count all? any? none?].freeze
+
   def array_block(n, env)
-    list = expect(n.receiver, env, "List Int")
+    list, list_type = expression(n.receiver, env)
+    pairs = list_type == PAIRS
+    list = coerce(n.receiver, [list, list_type], "List Int") unless pairs
+    fail_at(n, "expected sum, map, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
     block = n.block
     params = block.parameters
     if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
       args = params.parameters
-      param = args&.requireds&.first
+      names = args&.requireds
     end
-    unless param.is_a?(Ast::RequiredParameterNode) && args.children == [param]
-      fail_at(block, "expected one explicit block parameter")
+    unless names&.size&.between?(1, pairs ? 2 : 1) && names.all?(Ast::RequiredParameterNode) &&
+           args.children == names && names.map(&:name).uniq.size == names.size
+      fail_at(block, "expected explicit distinct block parameters")
     end
+    param = names.first
     unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
       fail_at(block, "expected a single block expression")
     end
     op, expected, result = ARRAY_BLOCKS.fetch(n.name)
+    return pair_block(n, list, names, env, [op, expected, result]) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
     # Not List.partition: reject is filter with the predicate negated.
@@ -640,6 +652,26 @@ class Calcite
     term = "(List.sum #{term})" if n.name == :sum
     # Not a Nat result: Ruby's index is an Integer, and Rules has no Option Nat.
     term = "(Option.map Int.ofNat #{term})" if %i[find_index index].include?(n.name)
+    [term, result]
+  end
+
+  # Not a general pair: a block over an array of pairs takes `|p|` or `|a, b|` and returns an integer or Boolean.
+  def pair_block(n, list, names, env, spec)
+    op, expected, result = spec
+    first = names.first.name
+    if names.one?
+      scope = env.merge(first => PAIR)
+      bind = ""
+    else
+      scope = env.merge(first => "Int", names.last.name => "Int")
+      bind = "let #{local(first)} : Int := pair.1; let #{local(names.last.name)} : Int := pair.2; "
+    end
+    body = forgetting(names.map(&:name)) { expect(n.block.body.body.first, scope, expected) }
+    param = names.one? ? local(first) : "pair"
+    term = "(#{list}.#{op} (fun (#{param} : #{PAIR}) => #{bind}#{body}))"
+    term = "(!#{term})" if n.name == :none?
+    term = "(Int.ofNat (List.length #{term}))" if n.name == :count
+    term = "(List.sum #{term})" if n.name == :sum
     [term, result]
   end
 
