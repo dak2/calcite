@@ -9,3 +9,11 @@ end
 def qualified?(total)
   total >= 5000
 end
+
+def each_cons(n)
+  n + 1
+end
+
+def next_window(n)
+  each_cons(n)
+end

@@ -37,6 +37,12 @@ theorem weighted_example : weighted [5, 6, 7] = [0, 6, 14] := by decide
 
 theorem numbered_total_example : numbered_total [5, 6, 7] = 38 := by decide
 
+theorem differences_example : differences [1, 4, 9, 16] = [3, 5, 7] := by decide
+
+theorem differences_short : differences [7] = [] := by decide
+
+theorem ascending_example : ascending? [1, 2, 2, 5] = true := by decide
+
 theorem spread_example : spread [3, -1, 4, -5] = 13 := by decide
 
 theorem split_counts_example : split_counts [1, 5, 2, 9] 3 = (2, 2) := by decide
