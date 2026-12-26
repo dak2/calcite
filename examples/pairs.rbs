@@ -36,4 +36,5 @@ class Object
   def priciest_price: (Array[[Integer, Integer]]) -> Integer
   def stocked_price: (Array[[Integer, Integer]]) -> Integer
   def maybe_line: (Integer, Integer) -> [Integer, Integer]?
+  def line_price: ([Integer, Integer]?) -> Integer
 end

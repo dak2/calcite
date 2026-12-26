@@ -162,3 +162,7 @@ end
 def maybe_line(price, qty)
   qty > 0 ? [price, qty] : nil
 end
+
+def line_price(line)
+  line.nil? ? 0 : line[0]
+end
