@@ -35,3 +35,5 @@ theorem shout_length (xs : List String) : (shout xs).length = xs.length := by
 theorem pick_length (xs : List String) (n : Int) : (pick xs n).length ≤ xs.length := by
   simp [pick]
   split <;> simp
+
+theorem longer_than_negative : longer_than ["ab", "cd"] (-1) = 0 := by decide

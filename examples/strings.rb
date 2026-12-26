@@ -110,3 +110,9 @@ end
 def words_after(names)
   names.size == 0 ? 0 : names.map { |s| s.size }.sum
 end
+
+#: (Array[String], Integer) -> Integer
+def longer_than(names, n)
+  return 0 if n < 0
+  names.count { |n| n.size > 1 }
+end
