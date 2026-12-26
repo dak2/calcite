@@ -36,3 +36,20 @@ theorem lowest_edge_example : lowest_edge [1, 2, 3] = 10 := by decide
 theorem weighted_example : weighted [5, 6, 7] = [0, 6, 14] := by decide
 
 theorem numbered_total_example : numbered_total [5, 6, 7] = 38 := by decide
+
+theorem spread_example : spread [3, -1, 4, -5] = 13 := by decide
+
+theorem split_counts_example : split_counts [1, 5, 2, 9] 3 = (2, 2) := by decide
+
+theorem partition_lengths (xs : List Int) (limit : Int) :
+    (List.filter (fun x => decide (x < limit)) xs).length + (List.filter (fun x => !decide (x < limit)) xs).length = xs.length := by
+  induction xs with
+  | nil => simp
+  | cons x t ih =>
+    by_cases h : x < limit <;> simp [List.filter, h] <;> omega
+
+theorem split_counts_total (xs : List Int) (limit : Int) :
+    (split_counts xs limit).1 + (split_counts xs limit).2 = Int.ofNat xs.length := by
+  simp [split_counts]
+  have := partition_lengths xs limit
+  omega

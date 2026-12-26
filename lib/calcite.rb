@@ -16,6 +16,8 @@ class Calcite
   PAIR = "Int × Int".freeze
   # Not in DOMAIN: inference never guesses it. A signature, or a map block that builds pairs, says so.
   PAIRS = "List (Int × Int)".freeze
+  # Not a local or a result: only `a, b = xs.partition { ... }` consumes it.
+  PARTITION = "List Int × List Int".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
   # Not in NULLABLE: an integer and a pair meet nil as different Options.
@@ -175,6 +177,7 @@ class Calcite
       code, actual = sequence(n.body.body, env)
       fail_at(n, "expected a typed result, not nil") if actual == NIL && !result
       fail_at(n, "a Hash cannot be returned") if actual == TABLE
+      fail_at(n, "a partition cannot be returned") if actual == PARTITION
       result ||= actual
       code = coerce(n, [code, actual], result)
     else
@@ -283,10 +286,11 @@ class Calcite
     end
     fail_at(n, "expected a result after the assignment") if rest.empty?
     value, type = expression(n.value, env)
-    fail_at(n, "expected a pair value") unless type == PAIR
+    fail_at(n, "expected a pair value") unless [PAIR, PARTITION].include?(type)
     names = targets.map(&:name)
+    part = type == PARTITION ? "List Int" : "Int"
     body, result = forgetting(names) do
-      sequence(rest, env.merge(names.first => "Int", names.last => "Int"), allow_return: allow_return)
+      sequence(rest, env.merge(names.first => part, names.last => part), allow_return: allow_return)
     end
     ["(match #{value} with | (#{names.map { |name| local(name) }.join(", ")}) => #{body})", result]
   end
@@ -311,6 +315,7 @@ class Calcite
   def write_value(n, env)
     value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
+    fail_at(n, "expected `a, b = xs.partition { ... }`") if type == PARTITION
     return [value, type] unless n.is_a?(Ast::LocalVariableOperatorWriteNode)
     op = n.binary_operator
     fail_at(n, "expected +=, -= or *= on integers") unless env.key?(n.name) && %i[+ - *].include?(op)
@@ -623,7 +628,8 @@ class Calcite
     find_index: ["findIdx?", "Bool", OPTION],
     index: ["findIdx?", "Bool", OPTION],
     min_by: ["min_by", "Int", OPTION],
-    max_by: ["max_by", "Int", OPTION]
+    max_by: ["max_by", "Int", OPTION],
+    partition: ["filter", "Bool", PARTITION]
   }.freeze
 
   FOLDS = %i[inject reduce].freeze
@@ -664,6 +670,7 @@ class Calcite
     # Not List.partition: reject is filter with the predicate negated.
     body = "(!#{body})" if n.name == :reject
     return [extreme_by(n, list, local(param.name), body), result] if %i[min_by max_by].include?(n.name)
+    return [partition_term(list, local(param.name), body), result] if n.name == :partition
     term = "(#{list}.#{op} (fun (#{local(param.name)} : Int) => #{body}))"
     term = "(!#{term})" if n.name == :none?
     # Not List.countP: Lydite's pinned fixtures cover filter and length.
@@ -936,6 +943,12 @@ class Calcite
   end
 
   # Not List.min?: Lydite's pinned fixtures cover only a head-seeded foldl.
+  # Not List.partition: Lydite's pinned fixtures cover filter. The list is bound once.
+  def partition_term(list, param, body)
+    test = "(fun (#{param} : Int) => #{body})"
+    "(let list := #{list}; (List.filter #{test} list, List.filter (fun (#{param} : Int) => !(#{body})) list))"
+  end
+
   # Not v_ names for the fold binders: the key may read a user local with that name.
   # Not <= or >=: a tie must keep the earlier element, as Ruby does.
   def extreme_by(n, list, param, body)

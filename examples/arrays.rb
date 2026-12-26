@@ -81,3 +81,15 @@ end
 def numbered_total(xs)
   xs.map.with_index(1) { |x, n| x * n }.sum
 end
+
+#: (Array[Integer]) -> Integer
+def spread(xs)
+  gains, losses = xs.partition { |x| x >= 0 }
+  gains.sum - losses.sum
+end
+
+#: (Array[Integer], Integer) -> [Integer, Integer]
+def split_counts(xs, limit)
+  small, large = xs.partition { |x| x < limit }
+  [small.size, large.size]
+end
