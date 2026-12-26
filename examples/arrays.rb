@@ -157,3 +157,18 @@ def zipped_count(xs, ys)
   return 0 unless xs.size == ys.size
   xs.zip(ys).to_a.size
 end
+
+#: (Array[Integer]) -> Array[Integer]
+def mirrored(xs)
+  xs.flat_map { |x| x > 0 ? [x, -x] : [] }
+end
+
+#: (Array[Integer]) -> Array[Integer]
+def doubled_items(xs)
+  xs.collect_concat { |x| [x, x] }
+end
+
+#: (Array[Integer]) -> Array[Integer]
+def products_with_all(xs)
+  xs.flat_map { |x| xs.map { |y| x * y } }
+end

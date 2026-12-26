@@ -143,7 +143,7 @@ Dir.mktmpdir do |dir|
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product,
                 excluding: lists.product(lists), excluding_zero: lists.product, extended_without: lists.product, without_extended: lists.product, minus_item: lists.product(ints),
-                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, dot: lists.product(lists), pairwise_sums: lists.product(lists), dominates?: lists.product(lists), gap: lists.product(lists), products: lists.product(lists), agreements: lists.product(lists), zipped_count: lists.product(lists), spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
+                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, dot: lists.product(lists), pairwise_sums: lists.product(lists), dominates?: lists.product(lists), gap: lists.product(lists), products: lists.product(lists), agreements: lists.product(lists), mirrored: lists.product, doubled_items: lists.product, products_with_all: lists.product, zipped_count: lists.product(lists), spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
                 element_or: lists.product((-5..5).to_a, ints) }
             when "division"
               numbers = (ints + (-7..7).to_a).uniq.product
@@ -157,7 +157,9 @@ Dir.mktmpdir do |dir|
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
                 dashed: wlists.product, total_chars: wlists.product, shout: wlists.product, pick: wlists.product(ints),
                 glued: wlists.product, any_blank?: wlists.product, short_count: wlists.product,
-                same_as_greeting?: wlists.product,
+                same_as_greeting?: wlists.product, bang: texts.product, banged: wlists.product, listed?: wlists.product, unlisted?: wlists.product,
+                staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
+                has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
