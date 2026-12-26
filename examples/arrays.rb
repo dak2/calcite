@@ -134,3 +134,15 @@ end
 def dominates?(xs, ys)
   xs.size == ys.size && xs.zip(ys).all? { |a, b| a >= b }
 end
+
+#: (Array[Integer], Array[Integer]) -> Integer
+def gap(xs, ys)
+  return -1 if xs.size != ys.size
+  xs.zip(ys).sum { |a, b| (a - b).abs }
+end
+
+#: (Array[Integer], Array[Integer]) -> Array[Integer]
+def products(xs, ys)
+  return [] unless xs.size == ys.size
+  xs.zip(ys).map { |a, b| a * b }
+end

@@ -70,3 +70,6 @@ theorem dominates_example : dominates? [3, 5] [3, 4] = true := by decide
 theorem pairwise_sums_length (xs ys : List Int) (h : xs.length = ys.length) :
     (pairwise_sums xs ys).length = xs.length := by
   simp [pairwise_sums, h]
+
+theorem gap_example : gap [1, 5] [4, 2] = 6 := by decide
+theorem products_example : products [2, 3] [4, 5] = [8, 15] := by decide
