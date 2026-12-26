@@ -146,3 +146,14 @@ def products(xs, ys)
   return [] unless xs.size == ys.size
   xs.zip(ys).map { |a, b| a * b }
 end
+
+#: (Array[Integer], Array[Integer]) -> Integer
+def agreements(xs, ys)
+  xs.size != ys.size || xs.empty? ? 0 : xs.zip(ys).count { |a, b| a == b }
+end
+
+#: (Array[Integer], Array[Integer]) -> Integer
+def zipped_count(xs, ys)
+  return 0 unless xs.size == ys.size
+  xs.zip(ys).to_a.size
+end

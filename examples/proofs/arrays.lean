@@ -73,3 +73,6 @@ theorem pairwise_sums_length (xs ys : List Int) (h : xs.length = ys.length) :
 
 theorem gap_example : gap [1, 5] [4, 2] = 6 := by decide
 theorem products_example : products [2, 3] [4, 5] = [8, 15] := by decide
+
+theorem agreements_example : agreements [1, 2, 3] [1, 0, 3] = 2 := by decide
+theorem zipped_count_example : zipped_count [1, 2] [3, 4] = 2 := by decide

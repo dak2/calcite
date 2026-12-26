@@ -220,6 +220,8 @@ INVALID_INPUTS = [
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size >= ys.size ? xs.zip(ys).sum { |a, b| a * b } : 0; end",
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size == ys.size ? xs.zip(ys).size : 0; end",
   "#: (Array[Integer], Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys, zs)\n  return 0 if xs.size != ys.size\n  xs = xs + zs\n  xs.zip(ys).sum { |a, b| a * b }\nend",
+  "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys)\n  return 0 unless xs.size == ys.size\n  n = 0\n  while n < 2\n    ys = ys + [1]\n    n += 1\n  end\n  xs.zip(ys).sum { |a, b| a * b }\nend",
+  "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys)\n  return 0 unless xs.size == ys.size\n  2.times { ys = ys + [1] }\n  xs.zip(ys).sum { |a, b| a * b }\nend",
   "#: (Array[Integer], Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys, zs); xs.size == zs.size ? xs.zip(ys).sum { |a, b| a * b } : 0; end",
   "#: (Array[Integer], Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys, zs); xs.size == zs.size && zs.size == ys.size ? xs.zip(ys).sum { |a, b| a * b } : 0; end",
   "#: (Array[Integer], Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys, zs); xs.size <= ys.size ? xs.zip(ys).sum { |a, b| a * b } : 0; end",
