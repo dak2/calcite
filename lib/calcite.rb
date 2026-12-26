@@ -914,7 +914,12 @@ class Calcite
              @facts.include?([:nonnegative, index.name]) && @facts.include?([:below, index.name, list.name])
          end
     fail_at(n, "expected an index a guard has shown to be within the list") unless ok
-    ["(List.getD #{left} (#{expect(index, env, INT)}).toNat #{element == PAIR ? "(0, 0)" : "0"})", element]
+    ["(List.getD #{left} (#{expect(index, env, INT)}).toNat #{ELEMENT_DEFAULTS.fetch(element)})", element]
+  end
+
+  def string_end(n, left)
+    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
+    ["(#{n.name == :first ? "List.headD" : "List.getLastD"} #{left} \"\")", STRING]
   end
 
   # Not an Option pair: nil has no pair type here, so the guard must prove the array nonempty.
@@ -1290,6 +1295,11 @@ class Calcite
     return int_range(n, left, args, env) if type == INT && %i[clamp between?].include?(n.name) && args.size == 2
     if type == STRINGS
       case n.name
+      # Not an Option String: nil has no string type here, so a guard must prove the array nonempty.
+      when :first, :last
+        fail_at(n, "#{n.name} with a count is not supported on an array of strings") unless args.empty?
+        return string_end(n, left)
+      when :[] then return list_index(n, left, args.first, env, STRING) if args.size == 1
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
       when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
       when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?

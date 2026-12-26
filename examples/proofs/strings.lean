@@ -60,3 +60,16 @@ theorem same_chars_example : same_chars? "ab" "ab" = true := by decide
 theorem split_bab_example : split_bab "ababab" = ["a", "ab"] := by decide_cbv
 
 theorem cleared_example : cleared ["a"] = [] := by decide
+
+theorem first_name_example : first_name ["a", "b"] = "a" := by decide
+theorem first_name_empty : first_name [] = "" := by decide
+theorem last_name_example : last_name ["a", "b"] = "b" := by decide
+theorem last_name_empty : last_name [] = "none" := by decide
+theorem name_at_example : name_at ["a", "b", "c"] 1 = "b" := by decide
+theorem name_at_outside : name_at ["a"] 3 = "?" := by decide
+theorem newest_example : newest ["a", "b"] = "b" := by decide
+theorem last_field_example : last_field "a,b,,c,," = "c" := by decide_cbv
+theorem first_length_example : first_length ["abc"] = 3 := by decide
+
+theorem first_name_head (x : String) (xs : List String) : first_name (x :: xs) = x := by
+  simp [first_name]

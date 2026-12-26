@@ -29,6 +29,8 @@ class Calcite
   EQUATABLE = (TYPES.values + [PARTITION, TABLE]).freeze
   # Not a lookup by prefix: only these arrays have elements the compiler can read back.
   ELEMENTS = { INTS => INT, STRINGS => STRING, PAIRS => PAIR }.freeze
+  # Not a default that shows: a guard has proved the index within the list, so these are never read.
+  ELEMENT_DEFAULTS = { INT => "0", PAIR => "(0, 0)", STRING => '""' }.freeze
   LISTS = { INT => INTS, STRING => STRINGS, PAIR => PAIRS }.freeze
 
   module Types

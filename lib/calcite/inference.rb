@@ -123,6 +123,7 @@ class Calcite
     end
 
     def infer_operation(n, receiver, args, env)
+      receiver = settled(receiver) if %i[first last []].include?(n.name)
       # Not unified blindly: `[x.to_s]` beside a string array is a string array.
       hint = STRINGS if receiver == STRINGS && %i[== !=].include?(n.name)
       arg_types = args.map { |arg| expression(arg, env, want: hint).last }
@@ -193,9 +194,9 @@ class Calcite
                  args.empty? ? equal_types(n, receiver, INTS) : constrain(n, operands, [[INTS, INT]])
                  INTS
                when :first, :last
-                 if args.empty? && receiver == PAIRS
+                 if args.empty? && [PAIRS, STRINGS].include?(receiver)
                    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
-                   PAIR
+                   receiver == PAIRS ? PAIR : STRING
                  elsif args.empty?
                    equal_types(n, receiver, INTS)
                    proved_nonempty?(n.receiver) ? INT : OPTION
@@ -211,8 +212,8 @@ class Calcite
                  constrain(n, operands, [[INTS], [PAIRS], [STRINGS]])
                  BOOL
                when :[]
-                 constrain(n, operands, [[INTS, INT], [PAIR, INT], [PAIRS, INT]])
-                 receiver == PAIRS ? PAIR : INT
+                 constrain(n, operands, [[INTS, INT], [PAIR, INT], [PAIRS, INT], [STRINGS, INT]])
+                 { PAIRS => PAIR, STRINGS => STRING }.fetch(receiver, INT)
                when :divmod
                  operands.each { |t| equal_types(n, t, INT) }
                  PAIR
