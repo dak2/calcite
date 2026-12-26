@@ -26,8 +26,8 @@ check(inferred.include?("«add» (v_x : Int) (v_y : Int) : Int"), inferred)
 check(inferred.include?("«greet» (v_person : String) : String"), inferred)
 
 invalid = INVALID_INPUTS
-invalid.each do |source|
-  Calcite.from_source(source).definitions
+invalid.each do |source, rbs|
+  Calcite.from_source(source, rbs: rbs).definitions
   raise "accepted #{source}"
 rescue Calcite::Error => e
   check(e.message.match?(/\d+:/), e.message)
