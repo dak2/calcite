@@ -645,7 +645,10 @@ class Calcite
     index: ["findIdx?", "Bool", OPTION],
     min_by: ["min_by", "Int", OPTION],
     max_by: ["max_by", "Int", OPTION],
-    partition: ["filter", "Bool", PARTITION]
+    partition: ["filter", "Bool", PARTITION],
+    # Not pairs: a literal `[a, b]` here is two integers to splice in, unlike `map`.
+    flat_map: ["flatMap", "List Int", "List Int"],
+    collect_concat: ["flatMap", "List Int", "List Int"]
   }.freeze
 
   FOLDS = %i[inject reduce].freeze

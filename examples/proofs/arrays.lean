@@ -76,3 +76,14 @@ theorem products_example : products [2, 3] [4, 5] = [8, 15] := by decide
 
 theorem agreements_example : agreements [1, 2, 3] [1, 0, 3] = 2 := by decide
 theorem zipped_count_example : zipped_count [1, 2] [3, 4] = 2 := by decide
+
+theorem mirrored_example : mirrored [3, -1, 2] = [3, -3, 2, -2] := by decide
+theorem doubled_items_example : doubled_items [1, 2, 1] = [1, 1, 2, 2, 1, 1] := by decide
+theorem products_with_all_example : products_with_all [2, 3] = [4, 6, 6, 9] := by decide
+
+theorem mirrored_length (xs : List Int) : (mirrored xs).length ≤ 2 * xs.length := by
+  induction xs with
+  | nil => simp [mirrored]
+  | cons x t ih =>
+    simp [mirrored] at *
+    split <;> simp <;> omega
