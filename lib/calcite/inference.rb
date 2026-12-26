@@ -57,18 +57,16 @@ class Calcite
       fail_at(node, "expected #{a}, got #{b}") unless a == b
     end
 
-    def empty_array?(node) = node.is_a?(Ast::ArrayNode) && node.elements.empty?
-
     def infer_operation(n, receiver, args, env)
-      arg_types = args.map { |arg| expression(arg, env).last }
+      # Not unified blindly: `[]` or `[x.to_s]` beside a string array is a string array.
+      hint = STRINGS if receiver == STRINGS && %i[== !=].include?(n.name)
+      arg_types = args.map { |arg| expression(arg, env, want: hint).last }
       operands = [receiver, *arg_types]
       result = case n.name
                when :==, :!=
                  if [receiver, arg_types.first].any? { |t| NULLABLE.include?(t) }
                    coerce(n, ["", receiver], OPTION)
                    coerce(n, ["", arg_types.first], OPTION)
-                 elsif receiver == STRINGS && empty_array?(args.first)
-                   # Not unified: `[]` is typed as the string array it is compared with.
                  else
                    equal_types(n, receiver, arg_types.first)
                  end

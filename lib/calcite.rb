@@ -238,12 +238,12 @@ class Calcite
     arg.receiver.name == name && amount&.size == 1 && amount.first.is_a?(Ast::IntegerNode) && amount.first.value.positive?
   end
 
-  def sequence(nodes, env, allow_return: true)
+  def sequence(nodes, env, allow_return: true, want: nil)
     n, *rest = nodes
     if n.is_a?(Ast::WhileNode)
       fail_at(n, "expected a result after the loop") if rest.empty?
       call, names = loop_call(n, env)
-      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return) }
+      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return, want: want) }
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(match #{call} with | #{pattern} => #{body})", result]
     end
@@ -251,38 +251,38 @@ class Calcite
       fail_at(n, "expected a result after the loop") if rest.empty?
       setup, loop, scope = counted_loop(n, env)
       call, names = loop_call(loop, scope)
-      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return) }
+      body, result = forgetting(names) { sequence(rest, env, allow_return: allow_return, want: want) }
       pattern = names.one? ? local(names.first) : "(#{names.map { |name| local(name) }.join(", ")})"
       return ["(#{setup} (match #{call} with | #{pattern} => #{body}))", result]
     end
-    return pair_assignment(n, rest, env, allow_return) if n.is_a?(Ast::MultiWriteNode)
+    return pair_assignment(n, rest, env, allow_return, want) if n.is_a?(Ast::MultiWriteNode)
     if n.is_a?(Ast::LocalVariableWriteNode) || n.is_a?(Ast::LocalVariableOperatorWriteNode)
       value, type = write_value(n, env)
       return [value, type] if rest.empty?
-      body, result = forgetting([n.name]) { sequence(rest, env.merge(n.name => type), allow_return: allow_return) }
+      body, result = forgetting([n.name]) { sequence(rest, env.merge(n.name => type), allow_return: allow_return, want: want) }
       return ["(let #{local(n.name)} := #{value}; #{body})", result]
     end
     if n.is_a?(Ast::ReturnNode)
       args = n.arguments&.arguments || []
       fail_at(n, "expected one final return value") unless allow_return && rest.empty? && args.size == 1
-      return expression(args.first, env, tail: true)
+      return expression(args.first, env, tail: true, want: want)
     end
     unless rest.empty?
       if allow_return && conditional?(n) && !alternative(n) && n.statements&.body&.size == 1 &&
          n.statements.body.first.is_a?(Ast::ReturnNode)
         # The guard is `return x if c`: the statements run when c holds, the rest when it fails.
         holds = !n.is_a?(Ast::UnlessNode)
-        yes = assuming(n.predicate, holds) { sequence(n.statements.body, env) }
-        no = assuming(n.predicate, !holds) { sequence(rest, env) }
+        yes = assuming(n.predicate, holds) { sequence(n.statements.body, env, want: want) }
+        no = assuming(n.predicate, !holds) { sequence(rest, env, want: want) }
         return branch(n, yes, no, env)
       end
       fail_at(n, "only assignments and return guards may precede the result")
     end
-    expression(n, env, tail: true)
+    expression(n, env, tail: true, want: want)
   end
 
   # Not two index reads: `q, r = f(n - 1)` would call f twice, so the pair is bound once.
-  def pair_assignment(n, rest, env, allow_return)
+  def pair_assignment(n, rest, env, allow_return, want = nil)
     targets = n.lefts
     unless n.rest.nil? && n.rights.empty? && targets.size == 2 && targets.all?(Ast::LocalVariableTargetNode) &&
            targets.map(&:name).uniq.size == 2
@@ -294,7 +294,7 @@ class Calcite
     names = targets.map(&:name)
     part = type == PARTITION ? "List Int" : "Int"
     body, result = forgetting(names) do
-      sequence(rest, env.merge(names.first => part, names.last => part), allow_return: allow_return)
+      sequence(rest, env.merge(names.first => part, names.last => part), allow_return: allow_return, want: want)
     end
     ["(match #{value} with | (#{names.map { |name| local(name) }.join(", ")}) => #{body})", result]
   end
@@ -317,7 +317,8 @@ class Calcite
   end
 
   def write_value(n, env)
-    value, type = expression(n.value, env)
+    # Not a new type: an existing string array local keeps its type through `ws = []`.
+    value, type = expression(n.value, env, want: env[n.name] == STRINGS ? STRINGS : nil)
     fail_at(n, "expected a typed value, not nil") if type == NIL
     fail_at(n, "expected `a, b = xs.partition { ... }`") if type == PARTITION
     return [value, type] unless n.is_a?(Ast::LocalVariableOperatorWriteNode)
@@ -503,6 +504,8 @@ class Calcite
   def coerce(n, pair, want)
     code, type = pair
     return code if type.is_a?(String) && type == want
+    # Not only the hint: a bare `[]` that reached here untyped is still an empty string array.
+    return "([] : List String)" if want == STRINGS && code == "([] : List Int)"
     if want == PAIR_OPTION
       return "(none : Option (Int × Int))" if type == NIL
       return "(some #{code})" if type == PAIR
@@ -619,7 +622,7 @@ class Calcite
 
   def branch_body(stmts, env, tail, want)
     # Branch-local bindings are safe only when no later statement can read them.
-    return sequence(stmts.body, env, allow_return: false) if tail
+    return sequence(stmts.body, env, allow_return: false, want: want) if tail
     fail_at(stmts, "expected a single branch expression") unless stmts.body.size == 1
     expression(stmts.body.first, env, want: want)
   end

@@ -65,7 +65,7 @@ gem install rbs -v 3.10.0  # if needed for --rbs or the full test suite
 bin/calcite --rbs examples/strings.rbs examples/strings.rb labels
 ```
 
-The RBS reader supports one signature per method, required positional parameters, and the types below. It rejects mismatched owners, unknown methods, overloads, and conflicting signatures. Existing inline `#:` signatures remain optional. All example Ruby files work without comments.
+The RBS reader supports one signature per method, required positional parameters, and the types below. It rejects mismatched owners, unknown methods, overloads, and conflicting signatures. Existing inline `#:` signatures remain optional where an RBS file covers the method. Examples that use pair or string arrays keep their signatures inline, since the RBS file does not list them all.
 
 ## Write a Lean theorem
 
