@@ -690,7 +690,7 @@ class Calcite
   end
 
   # Not a length check: a descending range is empty in Ruby and `toNat` clamps to 0, so no guard is needed.
-  # Not a new limit: a range wider than memory fails in both Ruby and Lean.
+  # Not lazy: Ruby's Range is, so a huge range is instant there but linear in time and memory here.
   def range_list(node, env)
     node = range_node(node)
     if node.is_a?(Ast::RangeNode)
