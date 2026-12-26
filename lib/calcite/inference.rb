@@ -73,7 +73,7 @@ class Calcite
                  equal_types(n, receiver, arg_types.first)
                  receiver
                when :nil?
-                 fail_at(n, "expected an Integer? value. Supply a signature with --rbs FILE") unless receiver == OPTION
+                 fail_at(n, "expected an Integer? value. Supply a signature with --rbs FILE") unless [OPTION, PAIR_OPTION].include?(receiver)
                  "Bool"
                when :include?
                  constrain(n, operands, [["String", "String"], ["List Int", "Int"]])

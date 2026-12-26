@@ -30,4 +30,10 @@ class Object
   def last_total: (Array[[Integer, Integer]]) -> Integer
   def line_at: (Array[[Integer, Integer]], Integer) -> [Integer, Integer]
   def head_price: (Array[[Integer, Integer]]) -> Integer
+  def priciest_line: (Array[[Integer, Integer]]) -> [Integer, Integer]?
+  def cheapest_line: (Array[[Integer, Integer]]) -> [Integer, Integer]?
+  def first_stocked: (Array[[Integer, Integer]]) -> [Integer, Integer]?
+  def priciest_price: (Array[[Integer, Integer]]) -> Integer
+  def stocked_price: (Array[[Integer, Integer]]) -> Integer
+  def maybe_line: (Integer, Integer) -> [Integer, Integer]?
 end

@@ -136,3 +136,29 @@ end
 def head_price(lines)
   lines.any? ? lines.first[0] : 0
 end
+
+def priciest_line(lines)
+  lines.max_by { |price, qty| price * qty }
+end
+
+def cheapest_line(lines)
+  lines.min_by { |price, _qty| price }
+end
+
+def first_stocked(lines)
+  lines.find { |_price, qty| qty > 0 }
+end
+
+def priciest_price(lines)
+  line = lines.max_by { |price, qty| price * qty }
+  line.nil? ? 0 : line[0]
+end
+
+def stocked_price(lines)
+  line = lines.detect { |pair| pair[1] > 0 }
+  line.nil? ? -1 : line[0] * line[1]
+end
+
+def maybe_line(price, qty)
+  qty > 0 ? [price, qty] : nil
+end

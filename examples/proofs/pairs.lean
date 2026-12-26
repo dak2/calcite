@@ -47,3 +47,9 @@ theorem discounted_lowers_prices (lines : List (Int × Int)) (amount : Int) :
   simp [discounted, Function.comp_def]
 
 theorem line_at_example : line_at [(3, 4), (5, 6)] 1 = (5, 6) := by decide
+
+theorem priciest_line_empty : priciest_line [] = none := by decide
+
+theorem priciest_line_tie : priciest_line [(2, 3), (3, 2)] = some (2, 3) := by decide
+
+theorem first_stocked_example : first_stocked [(1, 0), (4, 2), (5, 6)] = some (4, 2) := by decide
