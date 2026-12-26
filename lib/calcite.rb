@@ -737,6 +737,15 @@ class Calcite
     %i[map collect].include?(name) && block.body.body.first.is_a?(Ast::ArrayNode)
   end
 
+  # Not " ": Ruby splits on runs of whitespace for it. Not an empty separator: Ruby splits into characters.
+  # Not a computed separator: only a literal is known to be neither of those.
+  def split_separator(n, args)
+    sep = args.first
+    ok = args.one? && sep.is_a?(Ast::StringNode) && sep.valid_text? && !n.block && !n.safe_navigation?
+    fail_at(n, "expected split with one literal separator") unless ok
+    fail_at(sep, "expected a separator that is not empty or a single space") if sep.unescaped.empty? || sep.unescaped == " "
+  end
+
   STRING_BLOCKS = %i[select filter find_all reject count all? any? none? map collect].freeze
 
   # Not the Int block path: the parameter is a String, and `map` takes its result type from the body.
@@ -1208,6 +1217,7 @@ class Calcite
       return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", "Int"]
     end
     return hash_lookup(n, args, env) if n.receiver.is_a?(Ast::HashNode) || table_local?(n.receiver, env)
+    split_separator(n, args) if n.name == :split
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
@@ -1216,6 +1226,10 @@ class Calcite
       case n.name
       when :size, :length
         return ["(Int.ofNat (String.length #{left}))", "Int"] if args.empty?
+      when :chars
+        return ["(List.map String.singleton (String.toList #{left}))", STRINGS] if args.empty?
+      when :split
+        return ["(List.reverse (List.dropWhile String.isEmpty (List.reverse (String.splitOn #{left} #{expect(args.first, env, "String")}))))", STRINGS]
       when :empty?
         return ["(String.isEmpty #{left})", "Bool"] if args.empty?
       when :reverse

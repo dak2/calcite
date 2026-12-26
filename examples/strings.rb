@@ -116,3 +116,43 @@ def longer_than(names, n)
   return 0 if n < 0
   names.count { |n| n.size > 1 }
 end
+
+#: (String) -> Array[String]
+def split_commas(text)
+  text.split(",")
+end
+
+#: (String) -> Array[String]
+def split_ab(text)
+  text.split("ab")
+end
+
+#: (String) -> Array[String]
+def split_aab(text)
+  text.split("aab")
+end
+
+#: (String) -> Array[String]
+def split_dashes(text)
+  text.split("--")
+end
+
+#: (String) -> Array[String]
+def split_accent(text)
+  text.split("é")
+end
+
+#: (String) -> Array[String]
+def letters(text)
+  text.chars
+end
+
+#: (String) -> String
+def spaced(text)
+  text.chars.join(" ")
+end
+
+#: (String) -> Integer
+def field_count(text)
+  text.split(",").reject { |s| s.empty? }.size
+end
