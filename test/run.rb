@@ -218,12 +218,18 @@ Dir.mktmpdir do |dir|
             when "strings"
               texts = ["", "a", "ab", "cab", "café", "é", "e\u0301", "🔷", "a\0b", "\"\\\n"]
               pairs = texts.product(texts)
+              stexts = texts + [",", ",,", "a,b", "a,,b,,", ",a", "a b", "aab", "aaab", "ababab", "xabaabx", "a--b---c", "--", "café é é", "e\u0301,x", "🔷,🔷", "\n,a\n", "aabaab", "abaab"]
               wlists = [[], [""], ["a"], ["a", "", "bc"], ["café", "e\u0301"], ["x", "x"], ["hi", "there"], ["🔷", "cab", ""]]
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
                 dashed: wlists.product, total_chars: wlists.product, shout: wlists.product, pick: wlists.product(ints),
                 glued: wlists.product, any_blank?: wlists.product, short_count: wlists.product,
                 same_as_greeting?: wlists.product, bang: texts.product, banged: wlists.product, listed?: wlists.product, unlisted?: wlists.product,
-                staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]], parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints), longer_than: wlists.product(ints), words_after: wlists.product,
+                staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
+                parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
+                has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product,
+                split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
+                split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
                 before_m: texts.product, ordered: pairs, after_m: texts.product, at_least: pairs,
                 price_label: texts.product(ints), digits: ints.product,

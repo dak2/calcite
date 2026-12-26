@@ -37,3 +37,11 @@ theorem pick_length (xs : List String) (n : Int) : (pick xs n).length ≤ xs.len
   split <;> simp
 
 theorem longer_than_negative : longer_than ["ab", "cd"] (-1) = 0 := by decide
+
+theorem letters_example : letters "ab" = ["a", "b"] := by decide
+theorem spaced_example : spaced "abc" = "a b c" := by decide
+
+theorem split_commas_example : split_commas "a,b,,c,," = ["a", "b", "", "c"] := by decide_cbv
+theorem split_commas_empty : split_commas "" = [] := by decide_cbv
+theorem split_commas_only : split_commas ",," = [] := by decide_cbv
+theorem field_count_example : field_count "a,,b," = 2 := by decide_cbv

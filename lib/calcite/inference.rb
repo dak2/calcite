@@ -87,6 +87,14 @@ class Calcite
                when :length, :size, :empty?
                  constrain(n, operands, [["String"], ["List Int"], [PAIRS], [STRINGS]])
                  n.name == :empty? ? "Bool" : "Int"
+               when :chars
+                 fail_at(n, "expected zero arguments") unless args.empty?
+                 equal_types(n, receiver, "String")
+                 STRINGS
+               when :split
+                 equal_types(n, receiver, "String")
+                 equal_types(n, arg_types.first, "String")
+                 STRINGS
                when :join
                  fail_at(n, "expected zero or one argument") unless args.size <= 1
                  constrain(n, operands, args.empty? ? [[STRINGS]] : [[STRINGS, "String"]])

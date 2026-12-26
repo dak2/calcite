@@ -157,6 +157,76 @@ def greeting
   ["hi"]
 end
 
+#: (String) -> Array[String]
+def split_commas(text)
+  text.split(",")
+end
+
+#: (String) -> Array[String]
+def split_ab(text)
+  text.split("ab")
+end
+
+#: (String) -> Array[String]
+def split_aab(text)
+  text.split("aab")
+end
+
+#: (String) -> Array[String]
+def split_dashes(text)
+  text.split("--")
+end
+
+#: (String) -> Array[String]
+def split_accent(text)
+  text.split("é")
+end
+
+#: (String) -> Array[String]
+def letters(text)
+  text.chars
+end
+
+#: (String) -> String
+def spaced(text)
+  text.chars.join(" ")
+end
+
+#: (String) -> Integer
+def field_count(text)
+  text.split(",").reject { |s| s.empty? }.size
+end
+
+#: (String) -> bool
+def has_letters?(text)
+  text.chars.any?
+end
+
+#: (String) -> bool
+def has_fields?(text)
+  text.split(",").any?
+end
+
+#: (String) -> bool
+def no_letters?(text)
+  text.chars == []
+end
+
+#: (String) -> bool
+def some_fields?(text)
+  text.split(",") != []
+end
+
+#: (String) -> bool
+def chars_empty_paren?(text)
+  text.chars == ([])
+end
+
+#: (String) -> bool
+def fields_single?(text)
+  text.split(",") == [text]
+end
+
 #: (Array[String]) -> bool
 def parenthesised_empty?(ws)
   ws == ([])
