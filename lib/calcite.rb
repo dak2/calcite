@@ -27,6 +27,8 @@ class Calcite
             "[Integer, Integer]?" => PAIR_OPTION }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
   DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION]
+  # Not only TYPES: a partition or a table has no signature type but still joins its own kind.
+  EQUATABLE = (TYPES.values + [PARTITION, TABLE]).freeze
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
   DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)

@@ -25,6 +25,24 @@ RUBY
 check(inferred.include?("«add» (v_x : Int) (v_y : Int) : Int"), inferred)
 check(inferred.include?("«greet» (v_person : String) : String"), inferred)
 
+# An annotated method that joins two partitions or two tables beside an inferred one.
+mixed = Calcite.from_source(<<~RUBY).definitions
+  #: (Array[Integer]) -> Integer
+  def split(xs)
+    a, b = xs.empty? ? xs.partition { |x| x > 0 } : xs.partition { |x| x < 0 }
+    a.sum
+  end
+  #: (Integer) -> Integer
+  def pick(n)
+    t = n > 0 ? {1 => 5} : {1 => 7}
+    t.fetch(1, 0)
+  end
+  def bump(n)
+    n + 1
+  end
+RUBY
+check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
+
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|
   Calcite.from_source(source, rbs: rbs).definitions
