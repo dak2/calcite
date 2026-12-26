@@ -655,8 +655,27 @@ class Calcite
     ["(let list := #{expect(node.receiver, env, "List Int")}; List.zip list (List.tail list))", PAIRS]
   end
 
+  def zip_call?(node) = node.is_a?(Ast::CallNode) && node.name == :zip && own_receiver?(node) && !node.block
+
+  def pair_source?(node) = cons_call?(node) || zip_call?(node)
+
+  def pair_source(node, env) = cons_call?(node) ? consecutive_pairs(node, env) : zipped_pairs(node, env)
+
+  # Not Ruby's padding: a shorter argument gives nil pairs, so equal sizes must be proved by a guard.
+  # Not a value: the result is an Enumerator-like chain, so it only feeds a block call or `to_a`.
+  def zipped_pairs(node, env)
+    args = node.arguments&.arguments || []
+    fail_at(node, "unsupported safe navigation") if node.safe_navigation?
+    left = node.receiver
+    right = args.first
+    unless args.one? && [left, right].all?(Ast::LocalVariableReadNode) && @facts.include?([:same_size, *[left.name, right.name].sort])
+      fail_at(node, "zip needs two array locals guarded by xs.size == ys.size")
+    end
+    ["(List.zip #{expect(left, env, "List Int")} #{expect(right, env, "List Int")})", PAIRS]
+  end
+
   def array_block(n, env)
-    list, list_type = cons_call?(n.receiver) ? consecutive_pairs(n.receiver, env) : expression(n.receiver, env)
+    list, list_type = pair_source?(n.receiver) ? pair_source(n.receiver, env) : expression(n.receiver, env)
     pairs = list_type == PAIRS
     list = coerce(n.receiver, [list, list_type], "List Int") unless pairs
     fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
@@ -1108,6 +1127,7 @@ class Calcite
       end
     when :size
       facts << [:below, name, right.last] if kind == :var && op == :<
+      facts << [:same_size, *[name, right.last].sort] if kind == :size && op == :==
     end
     facts
   end
@@ -1121,7 +1141,8 @@ class Calcite
     end
     return indexed_map(n, args, env) if n.block && n.name == :with_index
     fail_at(n, "each_cons(2) must be followed by a block call or to_a") if n.name == :each_cons && own_receiver?(n)
-    return consecutive_pairs(n.receiver, env) if n.name == :to_a && args.empty? && !n.block && cons_call?(n.receiver)
+    fail_at(n, "zip must be followed by a block call or to_a") if n.name == :zip && own_receiver?(n)
+    return pair_source(n.receiver, env) if n.name == :to_a && args.empty? && !n.block && pair_source?(n.receiver)
     if n.block
       return sort_block(n, env) if n.name == :sort && n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty?
       unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)

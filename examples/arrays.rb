@@ -115,3 +115,45 @@ def kept_total(xs)
   xs, small = xs.partition { |x| x > 5 }
   xs.sum + small.size - rest.size
 end
+
+#: (Array[Integer], Array[Integer]) -> Integer
+def dot(xs, ys)
+  if xs.size == ys.size
+    xs.zip(ys).sum { |a, b| a * b }
+  else
+    0
+  end
+end
+
+#: (Array[Integer], Array[Integer]) -> Array[Integer]
+def pairwise_sums(xs, ys)
+  xs.size == ys.size ? xs.zip(ys).map { |a, b| a + b } : []
+end
+
+#: (Array[Integer], Array[Integer]) -> bool
+def dominates?(xs, ys)
+  xs.size == ys.size && xs.zip(ys).all? { |a, b| a >= b }
+end
+
+#: (Array[Integer], Array[Integer]) -> Integer
+def gap(xs, ys)
+  return -1 if xs.size != ys.size
+  xs.zip(ys).sum { |a, b| (a - b).abs }
+end
+
+#: (Array[Integer], Array[Integer]) -> Array[Integer]
+def products(xs, ys)
+  return [] unless xs.size == ys.size
+  xs.zip(ys).map { |a, b| a * b }
+end
+
+#: (Array[Integer], Array[Integer]) -> Integer
+def agreements(xs, ys)
+  xs.size != ys.size || xs.empty? ? 0 : xs.zip(ys).count { |a, b| a == b }
+end
+
+#: (Array[Integer], Array[Integer]) -> Integer
+def zipped_count(xs, ys)
+  return 0 unless xs.size == ys.size
+  xs.zip(ys).to_a.size
+end
