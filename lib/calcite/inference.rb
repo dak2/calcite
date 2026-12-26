@@ -83,7 +83,7 @@ class Calcite
                  constrain(n, operands, [["List Int", "Int"]])
                  n.name == :count ? "Int" : OPTION
                when :length, :size, :empty?
-                 constrain(n, operands, [["String"], ["List Int"]])
+                 constrain(n, operands, [["String"], ["List Int"], [PAIRS]])
                  n.name == :empty? ? "Bool" : "Int"
                when :start_with?, :end_with?
                  constrain(n, operands, [["String", "String"]])

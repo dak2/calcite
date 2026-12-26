@@ -616,13 +616,13 @@ class Calcite
 
   FOLDS = %i[inject reduce].freeze
 
-  PAIR_BLOCKS = %i[sum map collect count all? any? none?].freeze
+  PAIR_BLOCKS = %i[sum map collect count all? any? none? select filter find_all reject].freeze
 
   def array_block(n, env)
     list, list_type = expression(n.receiver, env)
     pairs = list_type == PAIRS
     list = coerce(n.receiver, [list, list_type], "List Int") unless pairs
-    fail_at(n, "expected sum, map, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
+    fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
     block = n.block
     params = block.parameters
     if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
@@ -642,6 +642,8 @@ class Calcite
       expected = PAIR
       result = PAIRS
     end
+    # Not a list of integers: a filter over pairs keeps whole pairs.
+    result = PAIRS if pairs && op == "filter" && result == "List Int"
     return pair_block(n, list, names, env, [op, expected, result]) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
@@ -676,6 +678,8 @@ class Calcite
     end
     body = forgetting(names.map(&:name)) { expect(n.block.body.body.first, scope, expected) }
     param = names.one? ? local(first) : "pair"
+    # Not List.partition: reject is filter with the predicate negated.
+    body = "(!#{body})" if n.name == :reject
     term = "(#{list}.#{op} (fun (#{param} : #{PAIR}) => #{bind}#{body}))"
     term = "(!#{term})" if n.name == :none?
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
@@ -1102,6 +1106,12 @@ class Calcite
       end
     end
     return int_range(n, left, args, env) if type == "Int" && %i[clamp between?].include?(n.name) && args.size == 2
+    if type == PAIRS
+      case n.name
+      when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
+      when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
+      end
+    end
     if type == "List Int"
       case n.name
       when :size, :length

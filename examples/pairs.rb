@@ -99,3 +99,19 @@ end
 def discounted_total(lines, amount)
   discounted(lines, amount).sum { |price, qty| price * qty }
 end
+
+def stocked_lines(lines)
+  lines.select { |_price, qty| qty > 0 }
+end
+
+def line_count(lines)
+  lines.size
+end
+
+def any_lines?(lines)
+  !lines.empty?
+end
+
+def costly_total(lines, limit)
+  lines.reject { |price, _qty| price < limit }.sum { |price, qty| price * qty }
+end

@@ -21,4 +21,8 @@ class Object
   def paired_up: (Array[Integer]) -> Array[[Integer, Integer]]
   def same_lines: (Array[[Integer, Integer]]) -> Array[[Integer, Integer]]
   def discounted_total: (Array[[Integer, Integer]], Integer) -> Integer
+  def stocked_lines: (Array[[Integer, Integer]]) -> Array[[Integer, Integer]]
+  def line_count: (Array[[Integer, Integer]]) -> Integer
+  def any_lines?: (Array[[Integer, Integer]]) -> bool
+  def costly_total: (Array[[Integer, Integer]], Integer) -> Integer
 end

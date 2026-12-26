@@ -27,3 +27,10 @@ theorem discounted_length (lines : List (Int × Int)) (amount : Int) :
   simp [discounted]
 
 theorem discounted_example : discounted [(10, 2), (5, 1)] 3 = [(7, 2), (2, 1)] := by decide
+
+theorem stocked_lines_length (lines : List (Int × Int)) :
+    (stocked_lines lines).length ≤ lines.length := by
+  simp [stocked_lines]
+  exact List.length_filter_le _ _
+
+theorem stocked_lines_example : stocked_lines [(3, 0), (4, 2)] = [(4, 2)] := by decide
