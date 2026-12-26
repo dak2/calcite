@@ -290,3 +290,34 @@ def cleared(names)
   names = []
   names
 end
+
+#: (Array[String]) -> String
+def first_name(names)
+  names.empty? ? "" : names.first
+end
+
+#: (Array[String]) -> String
+def last_name(names)
+  names.size > 0 ? names.last : "none"
+end
+
+#: (Array[String], Integer) -> String
+def name_at(names, i)
+  i >= 0 && i < names.size ? names[i] : "?"
+end
+
+#: (Array[String]) -> String
+def newest(names)
+  !names.empty? ? names.reverse[0] : ""
+end
+
+#: (String) -> String
+def last_field(text)
+  fields = text.split(",")
+  fields.empty? ? "" : fields.last
+end
+
+#: (Array[String]) -> Integer
+def first_length(names)
+  names.empty? ? 0 : names.first.size
+end
