@@ -132,3 +132,7 @@ def line_at(lines, i)
   return [0, 0] if i < 0 || i >= lines.size
   lines[i]
 end
+
+def head_price(lines)
+  lines.any? ? lines.first[0] : 0
+end

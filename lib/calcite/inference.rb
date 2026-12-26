@@ -125,7 +125,7 @@ class Calcite
                    "List Int"
                  end
                when :sort, :uniq, :any?
-                 equal_types(n, receiver, "List Int")
+                 equal_types(n, receiver, "List Int") unless n.name == :any? && receiver == PAIRS
                  n.name == :any? ? "Bool" : "List Int"
                when :[]
                  constrain(n, operands, [["List Int", "Int"], [PAIR, "Int"], [PAIRS, "Int"]])

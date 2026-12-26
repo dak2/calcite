@@ -1119,6 +1119,7 @@ class Calcite
       case n.name
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
       when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
+      when :any? then return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
       when :reverse then return ["(List.reverse #{left})", type] if args.empty?
       when :first, :last then return pair_end(n, left) if args.empty?
       when :[] then return list_index(n, left, args.first, env, PAIR) if args.size == 1

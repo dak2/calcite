@@ -29,4 +29,5 @@ class Object
   def first_price: (Array[[Integer, Integer]]) -> Integer
   def last_total: (Array[[Integer, Integer]]) -> Integer
   def line_at: (Array[[Integer, Integer]], Integer) -> [Integer, Integer]
+  def head_price: (Array[[Integer, Integer]]) -> Integer
 end

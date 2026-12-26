@@ -155,7 +155,7 @@ Dir.mktmpdir do |dir|
                 all_stocked?: carts.product, discounted: carts.product(small), priced_positions: [[], [5], [3, -2, 8]].product,
                 paired_up: [[], [5], [3, -2, 8]].product, same_lines: carts.product, discounted_total: carts.product(small), stocked_lines: carts.product, line_count: carts.product,
                 any_lines?: carts.product, costly_total: carts.product(small), reversed_lines: carts.product, first_price: carts.product,
-                last_total: carts.product, line_at: carts.product(small), swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
+                last_total: carts.product, line_at: carts.product(small), head_price: carts.product, swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
                 split_amount: small.product(small), share_and_rest: small.product(small), ordered: small.product(small),
                 halve_pair: pairs.product(small), wrapped: small.product(small), choose: small.product(small, small),
                 pick: small.product(pairs), depth: (-2..12).to_a.product, climb: (-2..12).to_a.product, chain: small.product(small) }
