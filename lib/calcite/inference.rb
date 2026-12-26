@@ -93,7 +93,7 @@ class Calcite
                  "Int"
                when :reverse
                  fail_at(n, "expected zero arguments") unless args.empty?
-                 constrain(n, operands, [["List Int"], ["String"]])
+                 constrain(n, operands, [["List Int"], ["String"], [PAIRS]])
                  receiver
                when :min, :max
                  if args.empty?
@@ -114,7 +114,10 @@ class Calcite
                  args.empty? ? equal_types(n, receiver, "List Int") : constrain(n, operands, [["List Int", "Int"]])
                  "List Int"
                when :first, :last
-                 if args.empty?
+                 if args.empty? && receiver == PAIRS
+                   fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
+                   PAIR
+                 elsif args.empty?
                    equal_types(n, receiver, "List Int")
                    proved_nonempty?(n.receiver) ? "Int" : OPTION
                  else
@@ -122,11 +125,11 @@ class Calcite
                    "List Int"
                  end
                when :sort, :uniq, :any?
-                 equal_types(n, receiver, "List Int")
+                 equal_types(n, receiver, "List Int") unless n.name == :any? && receiver == PAIRS
                  n.name == :any? ? "Bool" : "List Int"
                when :[]
-                 constrain(n, operands, [["List Int", "Int"], [PAIR, "Int"]])
-                 "Int"
+                 constrain(n, operands, [["List Int", "Int"], [PAIR, "Int"], [PAIRS, "Int"]])
+                 receiver == PAIRS ? PAIR : "Int"
                when :divmod
                  operands.each { |t| equal_types(n, t, "Int") }
                  PAIR

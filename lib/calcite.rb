@@ -758,7 +758,7 @@ class Calcite
 
   # Not getD alone: its default would hide Ruby's nil. The guard makes it unreachable.
   # Not negative indexes: Ruby counts them from the end, but toNat clamps them to 0.
-  def list_index(n, left, index, env)
+  def list_index(n, left, index, env, element = "Int")
     list = n.receiver
     ok = if index.is_a?(Ast::IntegerNode)
            index.value.zero? && proved_nonempty?(list)
@@ -767,7 +767,13 @@ class Calcite
              @facts.include?([:nonnegative, index.name]) && @facts.include?([:below, index.name, list.name])
          end
     fail_at(n, "expected an index a guard has shown to be within the list") unless ok
-    ["(List.getD #{left} (#{expect(index, env, "Int")}).toNat 0)", "Int"]
+    ["(List.getD #{left} (#{expect(index, env, "Int")}).toNat #{element == PAIR ? "(0, 0)" : "0"})", element]
+  end
+
+  # Not an Option pair: nil has no pair type here, so the guard must prove the array nonempty.
+  def pair_end(n, left)
+    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
+    ["(#{n.name == :first ? "List.headD" : "List.getLastD"} #{left} (0, 0))", PAIR]
   end
 
   # Not only IntegerNode: parentheses and unary minus fold into a literal in Ruby too.
@@ -1113,6 +1119,10 @@ class Calcite
       case n.name
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
       when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
+      when :any? then return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+      when :reverse then return ["(List.reverse #{left})", type] if args.empty?
+      when :first, :last then return pair_end(n, left) if args.empty?
+      when :[] then return list_index(n, left, args.first, env, PAIR) if args.size == 1
       end
     end
     if type == "List Int"
