@@ -241,3 +241,28 @@ end
 def single_item?(ws, n)
   ws == [n.to_s]
 end
+
+#: (Array[String]) -> Array[String]
+def backwards(names)
+  names.reverse
+end
+
+#: (Array[String]) -> bool
+def palindromic?(names)
+  names.reverse == names
+end
+
+#: (String) -> String
+def flipped_path(path)
+  path.split("/").reverse.join("/")
+end
+
+#: (String, String) -> bool
+def same_chars?(left, right)
+  left.chars == right.chars
+end
+
+#: (String) -> Array[String]
+def split_bab(text)
+  text.split("bab")
+end

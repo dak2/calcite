@@ -45,3 +45,16 @@ theorem split_commas_example : split_commas "a,b,,c,," = ["a", "b", "", "c"] := 
 theorem split_commas_empty : split_commas "" = [] := by decide_cbv
 theorem split_commas_only : split_commas ",," = [] := by decide_cbv
 theorem field_count_example : field_count "a,,b," = 2 := by decide_cbv
+
+theorem backwards_example : backwards ["a", "b", "c"] = ["c", "b", "a"] := by decide
+theorem palindromic_example : palindromic? ["a", "", "a"] = true := by decide
+theorem flipped_path_example : flipped_path "usr/local/bin" = "bin/local/usr" := by decide_cbv
+
+theorem backwards_length (xs : List String) : (backwards xs).length = xs.length := by
+  simp [backwards]
+
+theorem backwards_backwards (xs : List String) : backwards (backwards xs) = xs := by
+  simp [backwards]
+
+theorem same_chars_example : same_chars? "ab" "ab" = true := by decide
+theorem split_bab_example : split_bab "ababab" = ["a", "ab"] := by decide_cbv
