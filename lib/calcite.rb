@@ -711,6 +711,8 @@ class Calcite
     list, list_type = if pair_source?(n.receiver)
                         pair_source(n.receiver, env)
                       elsif range_call?(n.receiver)
+                        # Not index: Ruby's Range and Enumerator have find_index only.
+                        fail_at(n, "index is not a Range method, use find_index") if n.name == :index
                         [range_list(n.receiver, env), "List Int"]
                       else
                         expression(n.receiver, env)
