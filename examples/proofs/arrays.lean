@@ -61,3 +61,8 @@ theorem split_counts_total (xs : List Int) (limit : Int) :
   omega
 
 theorem kept_total_example : kept_total [7, 3, -1, 9, 0] = 15 := by decide
+
+theorem dot_example : dot [1, 2, 3] [4, 5, 6] = 32 := by decide
+theorem dot_mismatch : dot [1, 2] [4] = 0 := by decide
+theorem pairwise_sums_example : pairwise_sums [1, 2] [10, 20] = [11, 22] := by decide
+theorem dominates_example : dominates? [3, 5] [3, 4] = true := by decide
