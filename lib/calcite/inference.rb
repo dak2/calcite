@@ -15,7 +15,7 @@ class Calcite
       # Not every ambiguous variable: `a.include?(b)` must still ask for a signature.
       loop do
         defaulted = @defaultable.select do |type|
-          type.size > 1 && type.include?("Int") && type.select! { |t| t == "Int" }
+          type.size > 1 && type.include?(INT) && type.select! { |t| t == INT }
         end
         break if defaulted.empty?
         propagate
@@ -70,112 +70,112 @@ class Calcite
                  else
                    equal_types(n, receiver, arg_types.first)
                  end
-                 "Bool"
+                 BOOL
                when :+
                  equal_types(n, receiver, arg_types.first)
                  receiver
                when :nil?
                  fail_at(n, "expected an Integer? or [Integer, Integer]? value. Supply a signature with --rbs FILE") unless [OPTION, PAIR_OPTION].include?(receiver)
-                 "Bool"
+                 BOOL
                when :include?
-                 constrain(n, operands, [["String", "String"], ["List Int", "Int"]])
-                 "Bool"
+                 constrain(n, operands, [[STRING, STRING], [INTS, INT]])
+                 BOOL
                when :count, :index, :find_index
                  fail_at(n, "expected one argument") unless args.size == 1
-                 constrain(n, operands, [["List Int", "Int"]])
-                 n.name == :count ? "Int" : OPTION
+                 constrain(n, operands, [[INTS, INT]])
+                 n.name == :count ? INT : OPTION
                when :length, :size, :empty?
-                 constrain(n, operands, [["String"], ["List Int"], [PAIRS], [STRINGS]])
-                 n.name == :empty? ? "Bool" : "Int"
+                 constrain(n, operands, [[STRING], [INTS], [PAIRS], [STRINGS]])
+                 n.name == :empty? ? BOOL : INT
                when :chars
                  fail_at(n, "expected zero arguments") unless args.empty?
-                 equal_types(n, receiver, "String")
+                 equal_types(n, receiver, STRING)
                  STRINGS
                when :split
-                 equal_types(n, receiver, "String")
-                 equal_types(n, arg_types.first, "String")
+                 equal_types(n, receiver, STRING)
+                 equal_types(n, arg_types.first, STRING)
                  STRINGS
                when :join
                  fail_at(n, "expected zero or one argument") unless args.size <= 1
-                 constrain(n, operands, args.empty? ? [[STRINGS]] : [[STRINGS, "String"]])
-                 "String"
+                 constrain(n, operands, args.empty? ? [[STRINGS]] : [[STRINGS, STRING]])
+                 STRING
                when :start_with?, :end_with?
-                 constrain(n, operands, [["String", "String"]])
-                 "Bool"
+                 constrain(n, operands, [[STRING, STRING]])
+                 BOOL
                when :sum
-                 args.empty? ? equal_types(n, receiver, "List Int") : constrain(n, operands, [["List Int", "Int"]])
-                 "Int"
+                 args.empty? ? equal_types(n, receiver, INTS) : constrain(n, operands, [[INTS, INT]])
+                 INT
                when :reverse
                  fail_at(n, "expected zero arguments") unless args.empty?
-                 constrain(n, operands, [["List Int"], ["String"], [PAIRS], [STRINGS]])
+                 constrain(n, operands, [[INTS], [STRING], [PAIRS], [STRINGS]])
                  receiver
                when :min, :max
                  if args.empty?
-                   equal_types(n, receiver, "List Int")
+                   equal_types(n, receiver, INTS)
                    OPTION
                  else
-                   constrain(n, operands, [["List Int", "Int"]])
-                   "List Int"
+                   constrain(n, operands, [[INTS, INT]])
+                   INTS
                  end
                when :fetch
                  fail_at(n, "expected two arguments") unless args.size == 2
-                 constrain(n, operands, [["List Int", "Int", "Int"]])
-                 "Int"
+                 constrain(n, operands, [[INTS, INT, INT]])
+                 INT
                when :take, :drop
-                 constrain(n, operands, [["List Int", "Int"]])
-                 "List Int"
+                 constrain(n, operands, [[INTS, INT]])
+                 INTS
                when :rotate
-                 args.empty? ? equal_types(n, receiver, "List Int") : constrain(n, operands, [["List Int", "Int"]])
-                 "List Int"
+                 args.empty? ? equal_types(n, receiver, INTS) : constrain(n, operands, [[INTS, INT]])
+                 INTS
                when :first, :last
                  if args.empty? && receiver == PAIRS
                    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
                    PAIR
                  elsif args.empty?
-                   equal_types(n, receiver, "List Int")
-                   proved_nonempty?(n.receiver) ? "Int" : OPTION
+                   equal_types(n, receiver, INTS)
+                   proved_nonempty?(n.receiver) ? INT : OPTION
                  else
-                   constrain(n, operands, [["List Int", "Int"]])
-                   "List Int"
+                   constrain(n, operands, [[INTS, INT]])
+                   INTS
                  end
                when :sort, :uniq, :any?
-                 equal_types(n, receiver, "List Int") unless n.name == :any? && [PAIRS, STRINGS].include?(receiver)
-                 n.name == :any? ? "Bool" : "List Int"
+                 equal_types(n, receiver, INTS) unless n.name == :any? && [PAIRS, STRINGS].include?(receiver)
+                 n.name == :any? ? BOOL : INTS
                when :[]
-                 constrain(n, operands, [["List Int", "Int"], [PAIR, "Int"], [PAIRS, "Int"]])
-                 receiver == PAIRS ? PAIR : "Int"
+                 constrain(n, operands, [[INTS, INT], [PAIR, INT], [PAIRS, INT]])
+                 receiver == PAIRS ? PAIR : INT
                when :divmod
-                 operands.each { |t| equal_types(n, t, "Int") }
+                 operands.each { |t| equal_types(n, t, INT) }
                  PAIR
                when :to_s
-                 equal_types(n, receiver, "Int")
-                 "String"
+                 equal_types(n, receiver, INT)
+                 STRING
                when :!
-                 equal_types(n, receiver, "Bool")
-                 "Bool"
+                 equal_types(n, receiver, BOOL)
+                 BOOL
                when :-
-                 constrain(n, operands, [["Int", "Int"], ["List Int", "List Int"]])
+                 constrain(n, operands, [[INT, INT], [INTS, INTS]])
                  @defaultable.concat(operands.grep(Array))
                  receiver
                when :<, :>, :<=, :>=
-                 constrain(n, operands, [["Int", "Int"], ["String", "String"]])
+                 constrain(n, operands, [[INT, INT], [STRING, STRING]])
                  @defaultable.concat(operands.grep(Array))
-                 "Bool"
+                 BOOL
                when :<=>
-                 constrain(n, operands, [["Int", "Int"], ["String", "String"]])
+                 constrain(n, operands, [[INT, INT], [STRING, STRING]])
                  @defaultable.concat(operands.grep(Array))
-                 "Int"
+                 INT
                when :&, :|
-                 operands.each { |t| equal_types(n, t, "List Int") }
-                 "List Int"
+                 operands.each { |t| equal_types(n, t, INTS) }
+                 INTS
                when :*
-                 constrain(n, operands, [["Int", "Int"], ["List Int", "Int"], ["String", "Int"]])
+                 constrain(n, operands, [[INT, INT], [INTS, INT], [STRING, INT]])
                  @defaultable.concat(operands.grep(Array))
                  receiver
                when :/, :div, :%, :-@, :abs, :succ, :pred, :**, :gcd, :lcm, :clamp, :between?,
                     :even?, :odd?, :zero?, :positive?, :negative?
-                 operands.each { |t| equal_types(n, t, "Int") }
-                 %i[- * / div % -@ abs succ pred ** gcd lcm clamp].include?(n.name) ? "Int" : "Bool"
+                 operands.each { |t| equal_types(n, t, INT) }
+                 %i[- * / div % -@ abs succ pred ** gcd lcm clamp].include?(n.name) ? INT : BOOL
                else
                  fail_at(n, "unsupported operation #{n.name}")
                end
