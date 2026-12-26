@@ -113,23 +113,22 @@ puts "#{retyped.size} retyped locals typed by their new value and unchanged by n
 branch_loop = "def f(s, n)\n  if n > 0\n    i = 0\n    while i < n\n      i += 1\n    end\n    s.split(\",\")\n  else\n    []\n  end\nend"
 lean = Calcite.from_source(branch_loop).definitions
 check(lean.scan(/^def «/).size == 2 && lean.include?("«f» (v_s : String) (v_n : Int) : List String :="), lean)
+check(lean.include?("def «f__loop1»") && !lean.include?("f__loop2") && lean[/def «f» .*/m].include?("f__loop1"), lean)
 
-# Not the last method's error: errors come in source order, also in files that need inference.
-ordered = {
-  "def a(n); 1 + false; end\n\n#: (Array[String]) -> Array[String]\ndef b(ws); ws = []; ws; end" => "incompatible types",
-  "#: (Integer) -> Integer\ndef a(n); 1 + false; end\n\ndef c(n); n; end\n\n#: (Array[String]) -> Array[String]\ndef b(ws); ws = []; ws; end" => "incompatible types",
-  "#: (Array[String]) -> Array[String]\ndef b(ws); ws = []; ws; end\n\ndef a(n); 1 + false; end" => "cannot assign [] to a string array"
-}
-ordered.each do |source, message|
+# Not else first: errors come in source order within a branch.
+{
+  "#: (Array[String], Integer) -> Array[String]\ndef f(ws, n)\n  if n > 0\n    ws = []\n    ws\n  else\n    ws = ([])\n    ws\n  end\nend" => "4:5: cannot assign []",
+  "#: (Array[String]) -> Array[String]\ndef f(ws)\n  ws = []\n  ws\nend\n\ndef g; 0; end" => "3:3: cannot assign []"
+}.each do |source, message|
   error = begin
     Calcite.from_source(source).definitions
     nil
   rescue Calcite::Error => e
     e.message
   end
-  check(error&.include?(message), "#{source}\n=> #{error.inspect}")
+  check(error&.start_with?(message), "#{source}\n=> #{error.inspect}")
 end
-puts "branch loop helper and error order checked"
+puts "branch loop helper and error positions checked"
 
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|

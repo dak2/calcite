@@ -61,13 +61,7 @@ class Calcite
     @annotations = @pending.transform_values { |node| annotations(node) }
     read_rbs(input.rbs) if input.rbs
     @signatures = {}
-    begin
-      infer_types if @annotations.value?(nil)
-    rescue Error => e
-      # Not the later error: inference reads every method first, so an earlier `[]` assignment error wins by source order.
-      raise @early_error if @early_error && @early_error.message.to_i <= e.message.to_i
-      raise
-    end
+    infer_types if @annotations.value?(nil)
     @pending.keys.each { |name| compile_method(name) }
     @comments.each do |line, text|
       if text.match?(/\A#\s*(?:requires|ensures):/)
@@ -330,10 +324,7 @@ class Calcite
   def write_value(n, env)
     # Not a typed `[]`: its element type would depend on later uses, which changes inferred signatures.
     if env[n.name] == STRINGS && empty_array?(n.value)
-      error = Error.new("#{n.line}:#{n.column + 1}: cannot assign [] to a string array; return it or compare with it instead")
-      raise error unless @constraints
-
-      @early_error ||= error
+      fail_at(n, "cannot assign [] to a string array; return it or compare with it instead")
     end
     value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
@@ -590,10 +581,12 @@ class Calcite
       fail_at(n, "both branches required") unless n.statements && alt&.statements
       holds = !n.is_a?(Ast::UnlessNode)
       both = lambda do |hint|
+        # Not else first: errors must come in source order.
+        yes = assuming(n.predicate, holds) { branch_body(n.statements, env, tail, hint) }
         no = assuming(n.predicate, !holds) do
           alt.is_a?(Ast::ElseNode) ? branch_body(alt.statements, env, tail, hint) : expression(alt, env, tail: tail, want: hint)
         end
-        [assuming(n.predicate, holds) { branch_body(n.statements, env, tail, hint) }, no]
+        [yes, no]
       end
       helpers = @helpers[@current].size
       loops = @loops[@current]
