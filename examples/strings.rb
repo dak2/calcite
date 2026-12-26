@@ -216,3 +216,28 @@ end
 def some_fields?(text)
   text.split(",") != []
 end
+
+#: (String) -> bool
+def chars_empty_paren?(text)
+  text.chars == ([])
+end
+
+#: (String) -> bool
+def fields_single?(text)
+  text.split(",") == [text]
+end
+
+#: (Array[String]) -> bool
+def parenthesised_empty?(ws)
+  ws == ([])
+end
+
+#: (Array[String], Integer) -> bool
+def branch_empty?(ws, n)
+  ws == (n > 0 ? [] : [])
+end
+
+#: (Array[String], Integer) -> bool
+def single_item?(ws, n)
+  ws == [n.to_s]
+end

@@ -43,6 +43,47 @@ mixed = Calcite.from_source(<<~RUBY).definitions
 RUBY
 check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
 
+# Not a text match: `[]` takes the expected string array type in branches, returns, loops, cases and arguments.
+empty_array_cases = [
+  "def f(ws, n); n > 0 ? [] : ws; end",
+  "def f(ws, n); n > 0 ? ws : []; end",
+  "def f(ws, n); n > 0 ? [] : [\"x\"]; end",
+  "def f(ws, n); n > 0 ? [\"x\"] : []; end",
+  "def f(ws, n); n > 0 ? [] : (n < -3 ? [\"a\"] : []); end",
+  "def f(ws, n)\n  return [] if n > 5\n  ws\nend",
+  "def f(ws, n)\n  return ws if n > 5\n  []\nend",
+  "def f(ws, n)\n  return [] if n > 5\n  [\"x\"]\nend",
+  "def f(ws, n)\n  x = []\n  x = ws\n  x\nend",
+  "def f(ws, n)\n  x = ws\n  x = []\n  x\nend",
+  "def f(ws, n)\n  i = 0\n  while i < n\n    ws = []\n    i += 1\n  end\n  ws\nend",
+  "def f(ws, n)\n  i = 0\n  while i < n\n    ws = ws.reject { |s| s.empty? }\n    i += 1\n  end\n  ws\nend",
+  "def f(ws, n)\n  case n\n  when 0 then []\n  else ws\n  end\nend",
+  "def f(ws, n)\n  case n\n  when 0 then ws\n  when 1 then []\n  else [\"z\"]\n  end\nend",
+  "def f(ws, n)\n  r = case n\n      when 0 then []\n      else ws\n      end\n  r\nend",
+  "def f(ws, n); g([], n); end\n#: (Array[String], Integer) -> Array[String]\ndef g(a, n); a; end",
+  "def f(ws, n); g(n > 0 ? [] : ws, n); end\n#: (Array[String], Integer) -> Array[String]\ndef g(a, n); a; end",
+  "def f(ws, n); ws.select { |s| s.size > n }; end",
+  "def f(ws, n); ws.size > n ? ws.reject { |s| s.empty? } : []; end",
+  "def f(ws, n); n == 0 ? [] : ws.map { |s| s + \"!\" }; end",
+  "def f(ws, n); [] ; end",
+  "def f(ws, n); ws == [] ? [\"empty\"] : ws; end",
+  "def f(ws, n); ws != [] ? ws : []; end",
+  "def f(ws, n); (ws == [] || n > 0) ? [] : ws; end",
+  "def f(ws, n)\n  if n > 0\n    []\n  else\n    ws\n  end\nend",
+  "def f(ws, n)\n  if n > 0\n    x = ws\n    x\n  else\n    []\n  end\nend",
+  "def f(ws, n)\n  unless n > 0\n    []\n  else\n    ws\n  end\nend",
+  "def f(ws, n); ws.empty? ? [] : [ws.join(\"-\")]; end"
+]
+empty_array_cases.each do |body|
+  source = body.start_with?("def f(ws, n)") ? "#: (Array[String], Integer) -> Array[String]\n#{body}" : body
+  [source, "#{source}\n\ndef bump(n)\n  n + 1\nend\n"].each do |text|
+    Calcite.from_source(text).definitions
+  rescue Calcite::Error => e
+    raise "rejected #{text}: #{e.message}"
+  end
+end
+puts "#{empty_array_cases.size} empty array cases accepted"
+
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|
   Calcite.from_source(source, rbs: rbs).definitions
@@ -159,7 +200,9 @@ Dir.mktmpdir do |dir|
                 glued: wlists.product, any_blank?: wlists.product, short_count: wlists.product,
                 same_as_greeting?: wlists.product, bang: texts.product, banged: wlists.product, listed?: wlists.product, unlisted?: wlists.product,
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
+                parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product,
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
