@@ -116,3 +116,43 @@ def longer_than(names, n)
   return 0 if n < 0
   names.count { |n| n.size > 1 }
 end
+
+def bang(s)
+  s + "!"
+end
+
+#: (Array[String]) -> Array[String]
+def banged(ws)
+  ws.map { |s| bang(s) }
+end
+
+#: (Array[String]) -> bool
+def listed?(ws)
+  ws.any?
+end
+
+#: (Array[String]) -> bool
+def unlisted?(ws)
+  ws == [] || ws != ["x"]
+end
+
+#: (Integer) -> Array[String]
+def staged(n)
+  x = n + 1
+  x > 5 ? [] : [x.to_s]
+end
+
+#: (Integer) -> Array[String]
+def zero_or_none(n)
+  n == 0 ? ["zero"] : (n > 0 ? [] : [])
+end
+
+#: (Integer) -> Array[String]
+def assigned_names(n)
+  names = n > 0 ? ["pos"] : []
+  names
+end
+
+def greeting
+  ["hi"]
+end
