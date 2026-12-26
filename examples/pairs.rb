@@ -115,3 +115,20 @@ end
 def costly_total(lines, limit)
   lines.reject { |price, _qty| price < limit }.sum { |price, qty| price * qty }
 end
+
+def reversed_lines(lines)
+  lines.reverse
+end
+
+def first_price(lines)
+  lines.empty? ? 0 : lines.first[0]
+end
+
+def last_total(lines)
+  lines.empty? ? 0 : lines.last[0] * lines.last[1]
+end
+
+def line_at(lines, i)
+  return [0, 0] if i < 0 || i >= lines.size
+  lines[i]
+end

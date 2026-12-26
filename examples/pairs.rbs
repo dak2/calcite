@@ -25,4 +25,8 @@ class Object
   def line_count: (Array[[Integer, Integer]]) -> Integer
   def any_lines?: (Array[[Integer, Integer]]) -> bool
   def costly_total: (Array[[Integer, Integer]], Integer) -> Integer
+  def reversed_lines: (Array[[Integer, Integer]]) -> Array[[Integer, Integer]]
+  def first_price: (Array[[Integer, Integer]]) -> Integer
+  def last_total: (Array[[Integer, Integer]]) -> Integer
+  def line_at: (Array[[Integer, Integer]], Integer) -> [Integer, Integer]
 end

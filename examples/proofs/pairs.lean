@@ -34,3 +34,16 @@ theorem stocked_lines_length (lines : List (Int × Int)) :
   exact List.length_filter_le _ _
 
 theorem stocked_lines_example : stocked_lines [(3, 0), (4, 2)] = [(4, 2)] := by decide
+
+theorem reversed_twice (lines : List (Int × Int)) : reversed_lines (reversed_lines lines) = lines := by
+  simp [reversed_lines]
+
+theorem discounted_keeps_quantities (lines : List (Int × Int)) (amount : Int) :
+    (discounted lines amount).map Prod.snd = lines.map Prod.snd := by
+  simp [discounted, Function.comp_def]
+
+theorem discounted_lowers_prices (lines : List (Int × Int)) (amount : Int) :
+    (discounted lines amount).map Prod.fst = lines.map (fun line => line.1 - amount) := by
+  simp [discounted, Function.comp_def]
+
+theorem line_at_example : line_at [(3, 4), (5, 6)] 1 = (5, 6) := by decide
