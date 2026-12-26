@@ -61,7 +61,13 @@ class Calcite
     @annotations = @pending.transform_values { |node| annotations(node) }
     read_rbs(input.rbs) if input.rbs
     @signatures = {}
-    infer_types if @annotations.value?(nil)
+    begin
+      infer_types if @annotations.value?(nil)
+    rescue Error => e
+      # Not the later error: inference reads every method first, so an earlier `[]` assignment error wins by source order.
+      raise @early_error if @early_error && @early_error.message.to_i <= e.message.to_i
+      raise
+    end
     @pending.keys.each { |name| compile_method(name) }
     @comments.each do |line, text|
       if text.match?(/\A#\s*(?:requires|ensures):/)
@@ -316,10 +322,18 @@ class Calcite
     ["(let dividend := #{left}; (#{parts.join(", ")}))", PAIR]
   end
 
+  def empty_array?(node)
+    return node.elements.empty? if node.is_a?(Ast::ArrayNode)
+    node.is_a?(Ast::ParenthesesNode) && node.body.is_a?(Ast::StatementsNode) && node.body.body.size == 1 && empty_array?(node.body.body.first)
+  end
+
   def write_value(n, env)
     # Not a typed `[]`: its element type would depend on later uses, which changes inferred signatures.
-    if env[n.name] == STRINGS && n.value.is_a?(Ast::ArrayNode) && n.value.elements.empty?
-      fail_at(n, "cannot assign [] to a string array; return it or compare with it instead")
+    if env[n.name] == STRINGS && empty_array?(n.value)
+      error = Error.new("#{n.line}:#{n.column + 1}: cannot assign [] to a string array; return it or compare with it instead")
+      raise error unless @constraints
+
+      @early_error ||= error
     end
     value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
@@ -581,9 +595,16 @@ class Calcite
         end
         [assuming(n.predicate, holds) { branch_body(n.statements, env, tail, hint) }, no]
       end
+      helpers = @helpers[@current].size
+      loops = @loops[@current]
       yes, other = both.call(want)
       # Not a text match: a string array in one branch is the hint for `[]` in the other.
-      yes, other = both.call(STRINGS) if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?("List Int")
+      if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?("List Int")
+        # Not both attempts: the first one's loop helpers would be left behind unused.
+        @helpers[@current].slice!(helpers..)
+        @loops[@current] = loops
+        yes, other = both.call(STRINGS)
+      end
       branch(n, yes, other, env)
     when Ast::CaseNode then case_expression(n, env, tail, want)
     when Ast::CallNode then call(n, env)
