@@ -1,36 +1,15 @@
 require_relative "calcite/ast"
+require_relative "calcite/types"
 require_relative "calcite/inference"
 require_relative "calcite/comparison"
 require_relative "calcite/signatures"
 
 class Calcite
+  include Types
   include Inference
   include Signatures
 
   class Error < StandardError; end
-  OPTION = "Option Int".freeze
-  # Not in TYPES: a table cannot be a parameter or a result.
-  # Not a Lean string: a table is not an Array, though Lean prints both alike. See lean_text.
-  TABLE = "Table".freeze
-  # Not in DOMAIN: inference never guesses a pair. A signature must say so.
-  PAIR = "Int × Int".freeze
-  # Not in DOMAIN: inference never guesses it. A signature, or a map block that builds pairs, says so.
-  PAIRS = "List (Int × Int)".freeze
-  # Not a stored value: a local or result is rejected, so it is only consumed or compared in place.
-  PARTITION = "List Int × List Int".freeze
-  # Not in DOMAIN: inference never guesses an array of strings. A signature or a string literal says so.
-  STRINGS = "List String".freeze
-  NIL = "Nil".freeze
-  NULLABLE = [OPTION, NIL].freeze
-  # Not in NULLABLE: an integer and a pair meet nil as different Options.
-  PAIR_OPTION = "Option (Int × Int)".freeze
-  TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
-            "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
-            "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS }.freeze
-  # Not OPTION: inference never guesses a nullable type. A signature must say so.
-  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION, STRINGS]
-  # Not only TYPES: a partition or a table has no signature type but still joins its own kind.
-  EQUATABLE = (TYPES.values + [PARTITION, TABLE]).freeze
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
   DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)
@@ -119,7 +98,6 @@ class Calcite
   end
 
   # Not the tag itself: only a table has a tag that is not its Lean type.
-  def lean_text(type) = type == TABLE ? "List (Int × Int)" : type
 
   def binders(f) = f.env.map { |k, t| "(#{local(k)} : #{lean_text(t)})" }.join(" ")
 
@@ -238,7 +216,7 @@ class Calcite
   def termination(n, env, calls)
     names = env.keys
     index = names.each_index.find do |i|
-      env.values[i] == "Int" && calls.all? { |c| shrinks?(c.arguments&.arguments&.[](i), names[i]) }
+      env.values[i] == INT && calls.all? { |c| shrinks?(c.arguments&.arguments&.[](i), names[i]) }
     end
     fail_at(n, "cannot infer termination for #{n.name}: no integer argument shrinks by a literal in every recursive call") unless index
     "#{local(names[index])}.toNat"
@@ -304,7 +282,7 @@ class Calcite
     value, type = expression(n.value, env)
     fail_at(n, "expected a pair value") unless [PAIR, PARTITION].include?(type)
     names = targets.map(&:name)
-    part = type == PARTITION ? "List Int" : "Int"
+    part = type == PARTITION ? INTS : INT
     body, result = forgetting(names) do
       sequence(rest, env.merge(names.first => part, names.last => part), allow_return: allow_return, want: want)
     end
@@ -316,7 +294,7 @@ class Calcite
     index = args.first
     ok = args.size == 1 && index.is_a?(Ast::IntegerNode) && [0, 1].include?(index.value)
     fail_at(n, "expected the index 0 or 1 on a pair") unless ok
-    ["(#{left}).#{index.value + 1}", "Int"]
+    ["(#{left}).#{index.value + 1}", INT]
   end
 
   # Not left twice: a recursive receiver would be called once per part, so it is bound first.
@@ -345,8 +323,8 @@ class Calcite
     op = n.binary_operator
     fail_at(n, "expected +=, -= or *= on integers") unless env.key?(n.name) && %i[+ - *].include?(op)
     current, current_type = read_local(n, env)
-    equal_types(n, current_type, "Int")
-    equal_types(n, type, "Int")
+    equal_types(n, current_type, INT)
+    equal_types(n, type, INT)
     ["(#{current} #{op} #{value})", type]
   end
 
@@ -364,7 +342,7 @@ class Calcite
   end
 
   def loop_call_body(n, env, stmts)
-    test = expect(n.predicate, env, "Bool")
+    test = expect(n.predicate, env, BOOL)
     updates = {}
     # Not mutual recursion: the helper would need the host, which comes after it.
     fail_at(n, "unsupported recursive call inside a loop") unless self_calls(n, @current).empty?
@@ -413,8 +391,8 @@ class Calcite
     # Not a fresh name: an inner `__index` would hide the hidden counter.
     fail_at(n.block, "unsupported identifier __index") if stmts.any? { |s| rebinds?(s, :__index) || rebinds?(s, :__limit) }
     fail_at(n.block, "expected an unshadowed block parameter") if param && counted_conflict?(stmts, param)
-    first = expect(n.receiver, env, "Int")
-    limit = n.name == :times ? first : expect(args.first, env, "Int")
+    first = expect(n.receiver, env, INT)
+    limit = n.name == :times ? first : expect(args.first, env, INT)
     start = n.name == :times ? "(0 : Int)" : first
     cmp = COUNTED.fetch(n.name).first
     body = param ? rename_reads(stmts, param, :__index) : stmts
@@ -428,7 +406,7 @@ class Calcite
     block = Ast.build("StatementsNode", n.line, n.column, { "body" => body + [bump] })
     loop = Ast.build("WhileNode", n.line, n.column, { "predicate" => test, "statements" => block })
     setup = "let #{local(:__index)} := #{start}; let #{local(:__limit)} := #{limit};"
-    [setup, loop, env.merge(__index: "Int", __limit: "Int")]
+    [setup, loop, env.merge(__index: INT, __limit: INT)]
   end
 
   def counted_param(block)
@@ -467,14 +445,14 @@ class Calcite
     conjuncts(n.predicate).each do |c|
       next unless c.is_a?(Ast::CallNode) && %i[< <= > >=].include?(c.name) && c.arguments&.arguments&.size == 1
       var = c.receiver
-      next unless var.is_a?(Ast::LocalVariableReadNode) && updates[var.name]&.one? && env[var.name] == "Int"
+      next unless var.is_a?(Ast::LocalVariableReadNode) && updates[var.name]&.one? && env[var.name] == INT
       step = updates[var.name].first
       next unless step.is_a?(Ast::LocalVariableOperatorWriteNode) && step.value.is_a?(Ast::IntegerNode) && step.value.value.positive?
       up = c.name.start_with?("<")
       next unless step.binary_operator == (up ? :+ : :-)
       bound = c.arguments.arguments.first
       next if reads?(bound, updates.keys)
-      limit = expect(bound, env, "Int")
+      limit = expect(bound, env, INT)
       gap = up ? "#{limit} - #{local(var.name)}" : "#{local(var.name)} - #{limit}"
       gap += " + 1" if c.name.end_with?("=")
       return "(#{gap}).toNat"
@@ -501,7 +479,7 @@ class Calcite
   def alternative(n) = n.is_a?(Ast::UnlessNode) ? n.else_clause : n.subsequent
 
   def branch(n, yes, no, env)
-    test = expect(n.predicate, env, "Bool")
+    test = expect(n.predicate, env, BOOL)
     yes, no = no, yes if n.is_a?(Ast::UnlessNode)
     yes_code, no_code, type = join(n, yes, no)
     ["(if #{test} then #{yes_code} else #{no_code})", type]
@@ -525,15 +503,15 @@ class Calcite
     code, type = pair
     return code if type.is_a?(String) && type == want
     # Not only the hint: a bare `[]` that reached here untyped is still an empty string array.
-    return "([] : List String)" if want == STRINGS && code == "([] : List Int)"
+    return empty_list(STRINGS) if want == STRINGS && code == empty_list(INTS)
     if want == PAIR_OPTION
       return "(none : Option (Int × Int))" if type == NIL
       return "(some #{code})" if type == PAIR
     end
     if want == OPTION
       return "(none : Option Int)" if type == NIL
-      if type == "Int" || type.is_a?(Array)
-        constrain(n, [type], [["Int"]]) if @constraints && type.is_a?(Array)
+      if type == INT || type.is_a?(Array)
+        constrain(n, [type], [[INT]]) if @constraints && type.is_a?(Array)
         return "(some #{code})"
       end
     end
@@ -547,7 +525,7 @@ class Calcite
 
   def pair_literal(n, env)
     fail_at(n, "expected two integers for a pair") unless n.elements.size == 2
-    "(#{n.elements.map { |item| expect(item, env, "Int") }.join(", ")})"
+    "(#{n.elements.map { |item| expect(item, env, INT) }.join(", ")})"
   end
 
   def expression(n, env, tail: false, want: nil)
@@ -559,25 +537,25 @@ class Calcite
       fail_at(n, "expected a valid UTF-8 string") unless n.valid_text?
       # Escape controls, quotes and backslashes using Lean's fixed-width escapes.
       literal = text.gsub(/[[:cntrl:]"\\]/) { |ch| format('\\u%04x', ch.ord) }
-      [%("#{literal}"), "String"]
+      [%("#{literal}"), STRING]
     when Ast::InterpolatedStringNode then interpolation(n, env)
     when Ast::HashNode then [hash_table(n, env), TABLE]
     when Ast::ArrayNode
       hint = want || (tail && @result_want)
       return [pair_literal(n, env), PAIR] if [PAIR, PAIR_OPTION].include?(hint)
       # Not a text match: the expected type reaches `[]` through branches and tails.
-      return ["([] : List String)", STRINGS] if hint == STRINGS && n.elements.empty?
+      return [empty_list(STRINGS), STRINGS] if hint == STRINGS && n.elements.empty?
 
       if hint == STRINGS || n.elements.any?(Ast::StringNode)
-        items = n.elements.map { |item| expect(item, env, "String") }
-        return ["([#{items.join(", ")}] : List String)", STRINGS]
+        items = n.elements.map { |item| expect(item, env, STRING) }
+        return [list_literal(items, STRINGS), STRINGS]
       end
-      items = n.elements.map { |item| expect(item, env, "Int") }
-      ["([#{items.join(", ")}] : List Int)", "List Int"]
-    when Ast::IntegerNode then ["(#{n.value} : Int)", "Int"]
+      items = n.elements.map { |item| expect(item, env, INT) }
+      [list_literal(items, INTS), INTS]
+    when Ast::IntegerNode then ["(#{n.value} : Int)", INT]
     when Ast::NilNode then ["(none : Option Int)", NIL]
-    when Ast::TrueNode then ["true", "Bool"]
-    when Ast::FalseNode then ["false", "Bool"]
+    when Ast::TrueNode then ["true", BOOL]
+    when Ast::FalseNode then ["false", BOOL]
     when Ast::LocalVariableReadNode
       read_local(n, env)
     when Ast::ParenthesesNode
@@ -585,9 +563,9 @@ class Calcite
       expression(n.body.body.first, env, tail: tail, want: want)
     when Ast::AndNode, Ast::OrNode
       op = n.is_a?(Ast::AndNode) ? "&&" : "||"
-      left = expect(n.left, env, "Bool")
-      right = assuming(n.left, n.is_a?(Ast::AndNode)) { expect(n.right, env, "Bool") }
-      ["(#{left} #{op} #{right})", "Bool"]
+      left = expect(n.left, env, BOOL)
+      right = assuming(n.left, n.is_a?(Ast::AndNode)) { expect(n.right, env, BOOL) }
+      ["(#{left} #{op} #{right})", BOOL]
     when Ast::IfNode, Ast::UnlessNode
       alt = alternative(n)
       fail_at(n, "both branches required") unless n.statements && alt&.statements
@@ -603,7 +581,7 @@ class Calcite
       mark = helper_mark
       yes, other = both.call(want)
       # Not a text match: a string array in one branch is the hint for `[]` in the other.
-      if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?("List Int")
+      if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?(INTS)
         # Not both attempts: the first one's loop helpers would be left behind unused.
         reset_helpers(mark)
         yes, other = both.call(STRINGS)
@@ -632,17 +610,17 @@ class Calcite
   end
 
   def case_test(item, env, type)
-    return expect(item, env, "Bool") unless type
+    return expect(item, env, BOOL) unless type
     # Not ==: Ruby ignores Hash order, lists do not.
     fail_at(item, "unsupported Hash operation ==") if type == TABLE
     return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Ast::RangeNode)
 
-    equal_types(item, type, "Int")
+    equal_types(item, type, INT)
     unless item.left && item.right
       fail_at(item, "expected a bounded integer range")
     end
-    low = expect(item.left, env, "Int")
-    high = expect(item.right, env, "Int")
+    low = expect(item.left, env, INT)
+    high = expect(item.right, env, INT)
     op = item.exclude_end? ? "<" : "<="
     "((decide (#{low} <= caseValue)) && (decide (caseValue #{op} #{high})))"
   end
@@ -661,29 +639,29 @@ class Calcite
   end
 
   ARRAY_BLOCKS = {
-    sum: ["map", "Int", "Int"],
-    map: ["map", "Int", "List Int"],
-    select: ["filter", "Bool", "List Int"],
-    filter: ["filter", "Bool", "List Int"],
-    find_all: ["filter", "Bool", "List Int"],
-    collect: ["map", "Int", "List Int"],
-    reject: ["filter", "Bool", "List Int"],
-    take_while: ["takeWhile", "Bool", "List Int"],
-    drop_while: ["dropWhile", "Bool", "List Int"],
-    all?: ["all", "Bool", "Bool"],
-    any?: ["any", "Bool", "Bool"],
-    none?: ["any", "Bool", "Bool"],
-    count: ["filter", "Bool", "Int"],
-    find: ["find?", "Bool", OPTION],
-    detect: ["find?", "Bool", OPTION],
-    find_index: ["findIdx?", "Bool", OPTION],
-    index: ["findIdx?", "Bool", OPTION],
-    min_by: ["min_by", "Int", OPTION],
-    max_by: ["max_by", "Int", OPTION],
-    partition: ["filter", "Bool", PARTITION],
+    sum: ["map", INT, INT],
+    map: ["map", INT, INTS],
+    select: ["filter", BOOL, INTS],
+    filter: ["filter", BOOL, INTS],
+    find_all: ["filter", BOOL, INTS],
+    collect: ["map", INT, INTS],
+    reject: ["filter", BOOL, INTS],
+    take_while: ["takeWhile", BOOL, INTS],
+    drop_while: ["dropWhile", BOOL, INTS],
+    all?: ["all", BOOL, BOOL],
+    any?: ["any", BOOL, BOOL],
+    none?: ["any", BOOL, BOOL],
+    count: ["filter", BOOL, INT],
+    find: ["find?", BOOL, OPTION],
+    detect: ["find?", BOOL, OPTION],
+    find_index: ["findIdx?", BOOL, OPTION],
+    index: ["findIdx?", BOOL, OPTION],
+    min_by: ["min_by", INT, OPTION],
+    max_by: ["max_by", INT, OPTION],
+    partition: ["filter", BOOL, PARTITION],
     # Not pairs: a literal `[a, b]` here is two integers to splice in, unlike `map`.
-    flat_map: ["flatMap", "List Int", "List Int"],
-    collect_concat: ["flatMap", "List Int", "List Int"]
+    flat_map: ["flatMap", INTS, INTS],
+    collect_concat: ["flatMap", INTS, INTS]
   }.freeze
 
   FOLDS = %i[inject reduce].freeze
@@ -702,7 +680,7 @@ class Calcite
     args = node.arguments&.arguments || []
     fail_at(node, "expected each_cons(2)") unless args.size == 1 && args.first.is_a?(Ast::IntegerNode) && args.first.value == 2
     fail_at(node, "unsupported safe navigation") if node.safe_navigation?
-    ["(let list := #{expect(node.receiver, env, "List Int")}; List.zip list (List.tail list))", PAIRS]
+    ["(let list := #{expect(node.receiver, env, INTS)}; List.zip list (List.tail list))", PAIRS]
   end
 
   def zip_call?(node) = node.is_a?(Ast::CallNode) && node.name == :zip && own_receiver?(node) && !node.block
@@ -721,7 +699,7 @@ class Calcite
     unless args.one? && [left, right].all?(Ast::LocalVariableReadNode) && @facts.include?([:same_size, *[left.name, right.name].sort])
       fail_at(node, "zip needs two array locals guarded by xs.size == ys.size")
     end
-    ["(List.zip #{expect(left, env, "List Int")} #{expect(right, env, "List Int")})", PAIRS]
+    ["(List.zip #{expect(left, env, INTS)} #{expect(right, env, INTS)})", PAIRS]
   end
 
   # Not a Range value: Ruby's Range is not an Array, so a range only feeds a block call, `to_a` or `sum`.
@@ -745,12 +723,12 @@ class Calcite
     node = range_node(node)
     if node.is_a?(Ast::RangeNode)
       fail_at(node, "expected a bounded integer range") unless node.left && node.right
-      low = expect(node.left, env, "Int")
-      high = expect(node.right, env, "Int")
+      low = expect(node.left, env, INT)
+      high = expect(node.right, env, INT)
       inclusive = !node.exclude_end?
     else
       args = node.arguments&.arguments || []
-      low, high = node.name == :times ? ["(0 : Int)", expect(node.receiver, env, "Int")] : [expect(node.receiver, env, "Int"), expect(args.first, env, "Int")]
+      low, high = node.name == :times ? ["(0 : Int)", expect(node.receiver, env, INT)] : [expect(node.receiver, env, INT), expect(args.first, env, INT)]
       inclusive = node.name == :upto
     end
     count = inclusive ? "(high - low + 1)" : "(high - low)"
@@ -763,14 +741,14 @@ class Calcite
                       elsif range_call?(n.receiver)
                         # Not index: Ruby's Range and Enumerator have find_index only.
                         fail_at(n, "index is not a Range method, use find_index") if n.name == :index
-                        [range_list(n.receiver, env), "List Int"]
+                        [range_list(n.receiver, env), INTS]
                       else
                         expression(n.receiver, env)
                       end
     return string_block(n, list, env) if list_type == STRINGS
 
     pairs = list_type == PAIRS
-    list = coerce(n.receiver, [list, list_type], "List Int") unless pairs
+    list = coerce(n.receiver, [list, list_type], INTS) unless pairs
     fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
     block = n.block
     params = block.parameters
@@ -792,11 +770,11 @@ class Calcite
       result = PAIRS
     end
     # Not a list of integers: a filter over pairs keeps whole pairs.
-    result = PAIRS if pairs && op == "filter" && result == "List Int"
+    result = PAIRS if pairs && op == "filter" && result == INTS
     result = PAIR_OPTION if pairs && PAIR_FINDERS.include?(n.name)
     return pair_block(n, list, names, env, [op, expected, result]) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
-    body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
+    body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => INT), expected) }
     # Not List.partition: reject is filter with the predicate negated.
     body = "(!#{body})" if n.name == :reject
     return [extreme_by(n, list, local(param.name), body), result] if %i[min_by max_by].include?(n.name)
@@ -835,25 +813,25 @@ class Calcite
     fail_at(n.block, "expected one explicit block parameter") unless param
     body = n.block.body
     fail_at(n.block, "expected a single block expression") unless body.is_a?(Ast::StatementsNode) && body.body.size == 1
-    inner = env.merge(param => "String")
+    inner = env.merge(param => STRING)
     fun = lambda do |code|
       "(fun (#{local(param)} : String) => #{code})"
     end
     if %i[map collect].include?(n.name)
       code, type = forgetting([param]) { expression(body.body.first, inner) }
       # Not a guess: an unannotated helper's result is a variable, and a string is the usual one.
-      type = constrain(n, [type], [["String"]]) && "String" if type.is_a?(Array)
-      fail_at(n, "expected a String or Integer block result") unless %w[String Int].include?(type)
-      return ["(#{list}.map #{fun.call(code)})", type == "String" ? STRINGS : "List Int"]
+      type = constrain(n, [type], [[STRING]]) && STRING if type.is_a?(Array)
+      fail_at(n, "expected a String or Integer block result") unless [STRING, INT].include?(type)
+      return ["(#{list}.map #{fun.call(code)})", list_of(type)]
     end
-    test = forgetting([param]) { expect(body.body.first, inner, "Bool") }
+    test = forgetting([param]) { expect(body.body.first, inner, BOOL) }
     test = "(!#{test})" if n.name == :reject
     kept = "(#{list}.filter #{fun.call(test)})"
     case n.name
-    when :count then ["(Int.ofNat (List.length #{kept}))", "Int"]
-    when :all? then ["(#{list}.all #{fun.call(test)})", "Bool"]
-    when :any? then ["(#{list}.any #{fun.call(test)})", "Bool"]
-    when :none? then ["(!(#{list}.any #{fun.call(test)}))", "Bool"]
+    when :count then ["(Int.ofNat (List.length #{kept}))", INT]
+    when :all? then ["(#{list}.all #{fun.call(test)})", BOOL]
+    when :any? then ["(#{list}.any #{fun.call(test)})", BOOL]
+    when :none? then ["(!(#{list}.any #{fun.call(test)}))", BOOL]
     else [kept, STRINGS]
     end
   end
@@ -866,7 +844,7 @@ class Calcite
       scope = env.merge(first => PAIR)
       bind = ""
     else
-      scope = env.merge(first => "Int", names.last.name => "Int")
+      scope = env.merge(first => INT, names.last.name => INT)
       bind = "let #{local(first)} : Int := pair.1; let #{local(names.last.name)} : Int := pair.2; "
     end
     body = forgetting(names.map(&:name)) { expect(n.block.body.body.first, scope, expected) }
@@ -890,7 +868,7 @@ class Calcite
     fail_at(n, "expected map.with_index with a block") unless ok
     offset = args.empty? ? 0 : literal_value(args.first)
     fail_at(n, "expected an integer literal offset") unless offset
-    list = expect(source.receiver, env, "List Int")
+    list = expect(source.receiver, env, INTS)
     block = n.block
     params = block.parameters
     if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
@@ -904,16 +882,16 @@ class Calcite
     unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
       fail_at(block, "expected a single block expression")
     end
-    scope = env.merge(item.name => "Int", index.name => "Int")
+    scope = env.merge(item.name => INT, index.name => INT)
     builds = pair_builder?(:map, block)
-    body = forgetting([item.name, index.name]) { expect(block.body.body.first, scope, builds ? PAIR : "Int") }
-    ["(List.mapIdx (fun (position : Nat) (#{local(item.name)} : Int) => let #{local(index.name)} : Int := Int.ofNat position + (#{offset} : Int); #{body}) #{list})", builds ? PAIRS : "List Int"]
+    body = forgetting([item.name, index.name]) { expect(block.body.body.first, scope, builds ? PAIR : INT) }
+    ["(List.mapIdx (fun (position : Nat) (#{local(item.name)} : Int) => let #{local(index.name)} : Int := Int.ofNat position + (#{offset} : Int); #{body}) #{list})", builds ? PAIRS : INTS]
   end
 
   # Not reduce without an initial value: an empty array gives nil there. Not symbols: blocks only.
   # Not facts about the accumulator: it changes on every step.
   def array_fold(n, initial, env)
-    list = expect(n.receiver, env, "List Int")
+    list = expect(n.receiver, env, INTS)
     block = n.block
     params = block.parameters
     if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
@@ -927,17 +905,17 @@ class Calcite
     unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
       fail_at(block, "expected a single block expression")
     end
-    start = expect(initial, env, "Int")
-    scope = env.merge(acc.name => "Int", item.name => "Int")
-    body = forgetting([acc.name, item.name]) { expect(block.body.body.first, scope, "Int") }
-    ["(List.foldl (fun (#{local(acc.name)} : Int) (#{local(item.name)} : Int) => #{body}) #{start} #{list})", "Int"]
+    start = expect(initial, env, INT)
+    scope = env.merge(acc.name => INT, item.name => INT)
+    body = forgetting([acc.name, item.name]) { expect(block.body.body.first, scope, INT) }
+    ["(List.foldl (fun (#{local(acc.name)} : Int) (#{local(item.name)} : Int) => #{body}) #{start} #{list})", INT]
   end
 
   # Not a guard error: Ruby's nil maps to none. Not getD alone: it would hide the nil.
   def list_end(n, left)
     first = n.name == :first
     return ["(#{first ? "List.head?" : "List.getLast?"} #{left})", OPTION] unless proved_nonempty?(n.receiver)
-    ["(#{first ? "List.headD" : "List.getLastD"} #{left} 0)", "Int"]
+    ["(#{first ? "List.headD" : "List.getLastD"} #{left} 0)", INT]
   end
 
   # Not narrowed at the nil? receiver: the test needs the Option itself.
@@ -945,12 +923,12 @@ class Calcite
     type = env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }
     return [local(n.name), type] unless narrow && [OPTION, PAIR_OPTION].include?(type) && @facts.include?([:nonnull, n.name])
     return ["(Option.getD #{local(n.name)} (0, 0))", PAIR] if type == PAIR_OPTION
-    ["(Option.getD #{local(n.name)} 0)", "Int"]
+    ["(Option.getD #{local(n.name)} 0)", INT]
   end
 
   # Not getD alone: its default would hide Ruby's nil. The guard makes it unreachable.
   # Not negative indexes: Ruby counts them from the end, but toNat clamps them to 0.
-  def list_index(n, left, index, env, element = "Int")
+  def list_index(n, left, index, env, element = INT)
     list = n.receiver
     ok = if index.is_a?(Ast::IntegerNode)
            index.value.zero? && proved_nonempty?(list)
@@ -959,7 +937,7 @@ class Calcite
              @facts.include?([:nonnegative, index.name]) && @facts.include?([:below, index.name, list.name])
          end
     fail_at(n, "expected an index a guard has shown to be within the list") unless ok
-    ["(List.getD #{left} (#{expect(index, env, "Int")}).toNat #{element == PAIR ? "(0, 0)" : "0"})", element]
+    ["(List.getD #{left} (#{expect(index, env, INT)}).toNat #{element == PAIR ? "(0, 0)" : "0"})", element]
   end
 
   # Not an Option pair: nil has no pair type here, so the guard must prove the array nonempty.
@@ -983,18 +961,18 @@ class Calcite
   # Not a guard: `fetch(i, default)` gives the default for any out-of-range index, and a negative index counts from the end.
   # Not a RangeError: an index outside signed 64-bit raises in Ruby, but this total definition returns a value.
   def list_fetch(left, index, fallback)
-    ["(let list := #{left}; let wanted := #{index}; let fallback := #{fallback}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then fallback else List.getD list slot.toNat fallback)", "Int"]
+    ["(let list := #{left}; let wanted := #{index}; let fallback := #{fallback}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then fallback else List.getD list slot.toNat fallback)", INT]
   end
 
   # Not Ordering: Ruby's <=> is the Integer -1, 0 or 1.
   def spaceship(left, right)
-    ["(let left := #{left}; let right := #{right}; if left < right then (-1 : Int) else if left == right then 0 else 1)", "Int"]
+    ["(let left := #{left}; let right := #{right}; if left < right then (-1 : Int) else if left == right then 0 else 1)", INT]
   end
 
   # Not an arbitrary comparator: Ruby's result is unspecified when it is inconsistent,
   # so only `a <=> b` and `b <=> a` over the two parameters are accepted.
   def sort_block(n, env)
-    list = expect(n.receiver, env, "List Int")
+    list = expect(n.receiver, env, INTS)
     params = n.block.parameters
     names = params.is_a?(Ast::BlockParametersNode) && params.locals.empty? ? params.parameters&.requireds : nil
     unless names&.size == 2 && names.all?(Ast::RequiredParameterNode) && params.parameters.children == names && names.map(&:name).uniq.size == 2
@@ -1008,7 +986,7 @@ class Calcite
     pair = ok ? [cmp.receiver.name, cmp.arguments.arguments.first.name] : []
     fail_at(n.block, "expected `a <=> b` or `b <=> a` over the block parameters") unless [[first, second], [second, first]].include?(pair)
     order = pair == [first, second] ? "<=" : ">="
-    ["(List.mergeSort #{list} (fun a b => decide (a #{order} b)))", "List Int"]
+    ["(List.mergeSort #{list} (fun a b => decide (a #{order} b)))", INTS]
   end
 
   # Not a runtime check: Ruby raises ArgumentError for a negative count, and
@@ -1018,11 +996,11 @@ class Calcite
 
   # Not replicate alone: Ruby returns an empty receiver's repeat at once, however large the count.
   def repeated_list(left, count)
-    ["(let list := #{left}; if list.isEmpty then [] else List.flatten (List.replicate #{count} list))", "List Int"]
+    ["(let list := #{left}; if list.isEmpty then [] else List.flatten (List.replicate #{count} list))", INTS]
   end
 
   def repeated_text(left, count)
-    ["(let text := #{left}; if text.isEmpty then \"\" else String.join (List.replicate #{count} text))", "String"]
+    ["(let text := #{left}; if text.isEmpty then \"\" else String.join (List.replicate #{count} text))", STRING]
   end
 
   # Not 2**63 for results: Ruby raises ArgumentError once a repeated or collected array is too big.
@@ -1031,7 +1009,7 @@ class Calcite
     unless arg.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonnegative, arg.name])
       fail_at(arg, "expected a count proved nonnegative by a guard")
     end
-    "(#{expect(arg, env, "Int")}).toNat"
+    "(#{expect(arg, env, INT)}).toNat"
   end
 
   # Not List.min?: Lydite's pinned fixtures cover only a head-seeded foldl.
@@ -1043,7 +1021,7 @@ class Calcite
   # Not one sort order: `min(n)` needs ascending and `max(n)` descending before taking.
   def list_extremes(n, left, count)
     order = n.name == :min ? "<=" : ">="
-    ["(List.take #{count} (List.mergeSort #{left} (fun a b => decide (a #{order} b))))", "List Int"]
+    ["(List.take #{count} (List.mergeSort #{left} (fun a b => decide (a #{order} b))))", INTS]
   end
 
   # Not nil, Bool or Array parts: only Integer and String have a verified toString match.
@@ -1055,16 +1033,16 @@ class Calcite
       fail_at(part, "expected one expression in the interpolation") unless body&.size == 1
       embedded(part, expression(body.first, env))
     end
-    [parts.empty? ? '""' : "(#{parts.join(" ++ ")})", "String"]
+    [parts.empty? ? '""' : "(#{parts.join(" ++ ")})", STRING]
   end
 
   def embedded(part, (code, type))
     if @constraints
-      constrain(part, [type], [["Int"], ["String"]])
+      constrain(part, [type], [[INT], [STRING]])
       return ""
     end
-    return "(toString #{code})" if type == "Int"
-    return code if type == "String"
+    return "(toString #{code})" if type == INT
+    return code if type == STRING
     fail_at(part, "expected an Integer or String in the interpolation")
   end
 
@@ -1073,7 +1051,7 @@ class Calcite
   def hash_table(h, env)
     pairs = h.elements.map do |pair|
       fail_at(pair, "unsupported Hash element: expected an integer literal key => value") unless pair.is_a?(Ast::AssocNode) && pair.key.is_a?(Ast::IntegerNode)
-      [pair.key.value, expect(pair.value, env, "Int")]
+      [pair.key.value, expect(pair.value, env, INT)]
     end
     # Not duplicate keys: Ruby keeps the last, List.lookup keeps the first.
     fail_at(h, "duplicate hash key") unless pairs.map(&:first).uniq.size == pairs.size
@@ -1086,11 +1064,11 @@ class Calcite
     table = n.receiver.is_a?(Ast::HashNode) ? hash_table(n.receiver, env) : local(n.receiver.name)
     case n.name
     when :[]
-      return ["(List.lookup #{expect(args.first, env, "Int")} #{table})", OPTION] if args.size == 1
+      return ["(List.lookup #{expect(args.first, env, INT)} #{table})", OPTION] if args.size == 1
     when :fetch
-      return ["((List.lookup #{expect(args.first, env, "Int")} #{table}).getD #{expect(args[1], env, "Int")})", "Int"] if args.size == 2
+      return ["((List.lookup #{expect(args.first, env, INT)} #{table}).getD #{expect(args[1], env, INT)})", INT] if args.size == 2
     when :key?
-      return ["((List.lookup #{expect(args.first, env, "Int")} #{table}).isSome)", "Bool"] if args.size == 1
+      return ["((List.lookup #{expect(args.first, env, INT)} #{table}).isSome)", BOOL] if args.size == 1
     end
     fail_at(n, "unsupported Hash operation #{n.name}")
   end
@@ -1100,7 +1078,7 @@ class Calcite
     unless exponent.is_a?(Ast::IntegerNode) && exponent.value.between?(0, 64)
       fail_at(n, "expected an integer literal exponent from 0 to 64")
     end
-    ["(#{left} ^ #{exponent.value})", "Int"]
+    ["(#{left} ^ #{exponent.value})", INT]
   end
 
   # Not variable bounds in clamp: Ruby raises when the lower bound exceeds the upper one.
@@ -1108,10 +1086,10 @@ class Calcite
     if n.name == :clamp
       lo, hi = args.map { |a| a.is_a?(Ast::IntegerNode) ? a.value : fail_at(a, "expected an integer literal bound") }
       fail_at(n, "expected a lower bound not above the upper bound") if lo > hi
-      return ["(Min.min (Max.max #{left} (#{lo} : Int)) (#{hi} : Int))", "Int"]
+      return ["(Min.min (Max.max #{left} (#{lo} : Int)) (#{hi} : Int))", INT]
     end
-    lo, hi = args.map { |a| expect(a, env, "Int") }
-    ["(decide (#{lo} <= #{left}) && decide (#{left} <= #{hi}))", "Bool"]
+    lo, hi = args.map { |a| expect(a, env, INT) }
+    ["(decide (#{lo} <= #{left}) && decide (#{left} <= #{hi}))", BOOL]
   end
 
   # Not List.partition: Lydite's pinned fixtures cover filter. The list is bound once.
@@ -1144,7 +1122,7 @@ class Calcite
            when :& then "(List.eraseDups (List.filter (fun (m_item : Int) => List.contains #{right} m_item) #{left}))"
            else "(List.eraseDups (#{left} ++ #{right}))"
            end
-    [term, "List Int"]
+    [term, INTS]
   end
 
   def proved_nonempty?(list)
@@ -1161,11 +1139,11 @@ class Calcite
   def division(n, left, divisor, env)
     op = n.name == :div ? "/" : n.name.to_s
     y, divisor_type = divisor.is_a?(Ast::LocalVariableReadNode) ? read_local(divisor, env) : [nil, nil]
-    if y && @facts.include?([:nonzero, divisor.name]) && divisor_type == "Int"
+    if y && @facts.include?([:nonzero, divisor.name]) && divisor_type == INT
       # Not x / y alone: Lean's division is Euclidean. A negative divisor needs both signs flipped.
       flipped = "((-#{left}) #{op} (-#{y}))"
       flipped = "(-#{flipped})" if op == "%"
-      return ["(if (#{y} > 0) then (#{left} #{op} #{y}) else #{flipped})", "Int"]
+      return ["(if (#{y} > 0) then (#{left} #{op} #{y}) else #{flipped})", INT]
     end
     unless divisor.is_a?(Ast::IntegerNode) && !divisor.value.zero?
       fail_at(divisor, "expected a nonzero integer literal, or a variable a guard has shown to be nonzero")
@@ -1176,7 +1154,7 @@ class Calcite
     numerator = negative ? "(-#{left})" : left
     result = "(#{numerator} #{op} (#{divisor.value.abs} : Int))"
     result = "(-#{result})" if negative && op == "%"
-    [result, "Int"]
+    [result, INT]
   end
 
   # A fact is something an enclosing guard proved about locals, so Ruby cannot
@@ -1279,7 +1257,7 @@ class Calcite
     fail_at(n, "zip must be followed by a block call or to_a") if n.name == :zip && own_receiver?(n)
     if !n.block && args.empty? && %i[to_a sum].include?(n.name) && range_call?(n.receiver)
       term = range_list(n.receiver, env)
-      return n.name == :sum ? ["(List.sum #{term})", "Int"] : [term, "List Int"]
+      return n.name == :sum ? ["(List.sum #{term})", INT] : [term, INTS]
     end
     return pair_source(n.receiver, env) if n.name == :to_a && args.empty? && !n.block && pair_source?(n.receiver)
     if n.block
@@ -1298,8 +1276,8 @@ class Calcite
     end
     if n.receiver.is_a?(Ast::ArrayNode) && %i[min max].include?(n.name) && n.receiver.elements.size == 2 && args.empty?
       items = n.receiver.elements
-      a, b = items.map { |item| expect(item, env, "Int") }
-      return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", "Int"]
+      a, b = items.map { |item| expect(item, env, INT) }
+      return ["(#{n.name.capitalize}.#{n.name} #{a} #{b})", INT]
     end
     return hash_lookup(n, args, env) if n.receiver.is_a?(Ast::HashNode) || table_local?(n.receiver, env)
     split_separator(n, args) if n.name == :split
@@ -1307,16 +1285,16 @@ class Calcite
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
     return pair_element(n, left, args) if type == PAIR && n.name == :[]
-    if type == "String"
+    if type == STRING
       case n.name
       when :size, :length
-        return ["(Int.ofNat (String.length #{left}))", "Int"] if args.empty?
+        return ["(Int.ofNat (String.length #{left}))", INT] if args.empty?
       when :chars
         return ["(List.map String.singleton (String.toList #{left}))", STRINGS] if args.empty?
       when :split
-        return ["(List.reverse (List.dropWhile String.isEmpty (List.reverse (String.splitOn #{left} #{expect(args.first, env, "String")}))))", STRINGS]
+        return ["(List.reverse (List.dropWhile String.isEmpty (List.reverse (String.splitOn #{left} #{expect(args.first, env, STRING)}))))", STRINGS]
       when :empty?
-        return ["(String.isEmpty #{left})", "Bool"] if args.empty?
+        return ["(String.isEmpty #{left})", BOOL] if args.empty?
       when :reverse
         return ["(String.ofList (List.reverse (String.toList #{left})))", type] if args.empty?
       when :+
@@ -1324,56 +1302,56 @@ class Calcite
       when :*
         return repeated_text(left, list_count(args.first, env, limit: RESULT_LIMIT)) if args.size == 1
       when :<, :>, :<=, :>=
-        return ["(decide (#{left} #{n.name} #{expect(args.first, env, type)}))", "Bool"] if args.size == 1
+        return ["(decide (#{left} #{n.name} #{expect(args.first, env, type)}))", BOOL] if args.size == 1
       when :<=>
         return spaceship(left, expect(args.first, env, type)) if args.size == 1
       when :start_with?, :end_with?, :include?
         op = { start_with?: "startsWith", end_with?: "endsWith", include?: "contains" }.fetch(n.name)
-        return ["(String.#{op} #{left} #{expect(args.first, env, type)})", "Bool"] if args.size == 1
+        return ["(String.#{op} #{left} #{expect(args.first, env, type)})", BOOL] if args.size == 1
       end
     end
-    return int_range(n, left, args, env) if type == "Int" && %i[clamp between?].include?(n.name) && args.size == 2
+    return int_range(n, left, args, env) if type == INT && %i[clamp between?].include?(n.name) && args.size == 2
     if type == STRINGS
       case n.name
-      when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
-      when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
-      when :any? then return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+      when :size, :length then return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
+      when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
+      when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
       when :reverse then return ["(List.reverse #{left})", type] if args.empty?
       # Not to_s on elements: Ruby's join converts, but only a String separator and elements are modelled.
       when :join
-        return ["(String.join #{left})", "String"] if args.empty?
-        return ["(String.intercalate #{expect(args.first, env, "String")} #{left})", "String"] if args.size == 1
+        return ["(String.join #{left})", STRING] if args.empty?
+        return ["(String.intercalate #{expect(args.first, env, STRING)} #{left})", STRING] if args.size == 1
       end
     end
     if type == PAIRS
       case n.name
-      when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
-      when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
-      when :any? then return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+      when :size, :length then return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
+      when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
+      when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
       when :reverse then return ["(List.reverse #{left})", type] if args.empty?
       when :first, :last then return pair_end(n, left) if args.empty?
       when :[] then return list_index(n, left, args.first, env, PAIR) if args.size == 1
       end
     end
-    if type == "List Int"
+    if type == INTS
       case n.name
       when :size, :length
-        return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
+        return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
       when :empty?
-        return ["(List.isEmpty #{left})", "Bool"] if args.empty?
+        return ["(List.isEmpty #{left})", BOOL] if args.empty?
       when :sum
-        return ["(List.sum #{left})", "Int"] if args.empty?
-        return ["(#{expect(args.first, env, "Int")} + (List.sum #{left}))", "Int"] if args.size == 1
+        return ["(List.sum #{left})", INT] if args.empty?
+        return ["(#{expect(args.first, env, INT)} + (List.sum #{left}))", INT] if args.size == 1
       when :reverse
         return ["(List.reverse #{left})", type] if args.empty?
       when :include?
-        return ["(List.contains #{left} #{expect(args.first, env, "Int")})", "Bool"] if args.size == 1
+        return ["(List.contains #{left} #{expect(args.first, env, INT)})", BOOL] if args.size == 1
       when :count
-        return ["(Int.ofNat (List.count #{expect(args.first, env, "Int")} #{left}))", "Int"] if args.size == 1
+        return ["(Int.ofNat (List.count #{expect(args.first, env, INT)} #{left}))", INT] if args.size == 1
       when :index, :find_index
-        return list_index_of(left, expect(args.first, env, "Int")) if args.size == 1
+        return list_index_of(left, expect(args.first, env, INT)) if args.size == 1
       when :any?
-        return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+        return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
       when :sort
         return ["(List.mergeSort #{left} (fun a b => decide (a <= b)))", type] if args.empty?
       when :uniq
@@ -1399,7 +1377,7 @@ class Calcite
           index = args.first
           value = literal_value(index)
           fail_at(index, "expected an index within 64 bits") if value && (value >= 2**63 || value < -(2**63))
-          return list_fetch(left, expect(index, env, "Int"), expect(args[1], env, "Int"))
+          return list_fetch(left, expect(index, env, INT), expect(args[1], env, INT))
         end
       when :[]
         return list_index(n, left, args.first, env) if args.size == 1
@@ -1412,25 +1390,25 @@ class Calcite
       end
     end
     if args.empty?
-      if type == "Int"
+      if type == INT
         case n.name
-        when :even? then return ["((#{left} % 2) == 0)", "Bool"]
-        when :odd? then return ["((#{left} % 2) == 1)", "Bool"]
-        when :to_s then return ["(toString #{left})", "String"]
-        when :succ then return ["(#{left} + 1)", "Int"]
-        when :pred then return ["(#{left} - 1)", "Int"]
-        when :abs then return ["(let value := #{left}; if value < 0 then -value else value)", "Int"]
-        when :zero? then return ["(#{left} == 0)", "Bool"]
-        when :positive? then return ["(decide (#{left} > 0))", "Bool"]
-        when :negative? then return ["(decide (#{left} < 0))", "Bool"]
+        when :even? then return ["((#{left} % 2) == 0)", BOOL]
+        when :odd? then return ["((#{left} % 2) == 1)", BOOL]
+        when :to_s then return ["(toString #{left})", STRING]
+        when :succ then return ["(#{left} + 1)", INT]
+        when :pred then return ["(#{left} - 1)", INT]
+        when :abs then return ["(let value := #{left}; if value < 0 then -value else value)", INT]
+        when :zero? then return ["(#{left} == 0)", BOOL]
+        when :positive? then return ["(decide (#{left} > 0))", BOOL]
+        when :negative? then return ["(decide (#{left} < 0))", BOOL]
         end
       end
-      return ["(Option.isNone #{left})", "Bool"] if n.name == :nil? && [OPTION, PAIR_OPTION].include?(type)
-      return ["(!#{left})", "Bool"] if n.name == :! && type == "Bool"
-      return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
+      return ["(Option.isNone #{left})", BOOL] if n.name == :nil? && [OPTION, PAIR_OPTION].include?(type)
+      return ["(!#{left})", BOOL] if n.name == :! && type == BOOL
+      return ["(-#{left})", INT] if n.name == :-@ && type == INT
     elsif args.size == 1
-      return division(n, left, args.first, env) if type == "Int" && %i[/ div %].include?(n.name)
-      return divmod_pair(n, left, args.first, env) if type == "Int" && n.name == :divmod
+      return division(n, left, args.first, env) if type == INT && %i[/ div %].include?(n.name)
+      return divmod_pair(n, left, args.first, env) if type == INT && n.name == :divmod
       op = n.name.to_s
       if %w[== !=].include?(op)
         # Not ==: Ruby ignores Hash order, lists do not.
@@ -1438,18 +1416,18 @@ class Calcite
         right, right_type = expression(args.first, env, want: type == STRINGS ? STRINGS : nil)
         fail_at(n, "unsupported nullable pair comparison") if [type, right_type].include?(PAIR_OPTION)
         if NULLABLE.include?(type) || NULLABLE.include?(right_type)
-          return ["(#{coerce(n, [left, type], OPTION)} #{op} #{coerce(n, [right, right_type], OPTION)})", "Bool"]
+          return ["(#{coerce(n, [left, type], OPTION)} #{op} #{coerce(n, [right, right_type], OPTION)})", BOOL]
         end
-        return ["(#{left} #{op} #{coerce(n, [right, right_type], type)})", "Bool"]
+        return ["(#{left} #{op} #{coerce(n, [right, right_type], type)})", BOOL]
       end
-      return power(n, left, args.first) if type == "Int" && n.name == :**
-      if type == "Int" && %i[gcd lcm].include?(n.name)
-        return ["(Int.ofNat (Int.#{n.name} #{left} #{expect(args.first, env, type)}))", "Int"]
+      return power(n, left, args.first) if type == INT && n.name == :**
+      if type == INT && %i[gcd lcm].include?(n.name)
+        return ["(Int.ofNat (Int.#{n.name} #{left} #{expect(args.first, env, type)}))", INT]
       end
       right = expect(args.first, env, type)
-      if type == "Int"
-        return ["(#{left} #{op} #{right})", "Int"] if %w[+ - *].include?(op)
-        return ["(decide (#{left} #{op} #{right}))", "Bool"] if %w[< <= > >=].include?(op)
+      if type == INT
+        return ["(#{left} #{op} #{right})", INT] if %w[+ - *].include?(op)
+        return ["(decide (#{left} #{op} #{right}))", BOOL] if %w[< <= > >=].include?(op)
         return spaceship(left, right) if op == "<=>"
       end
     end
