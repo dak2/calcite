@@ -21,3 +21,9 @@ theorem depth_zero : depth 0 = 0 := by
 theorem invoice_total_example : invoice_total [(3, 4), (2, 5)] = 22 := by decide
 
 theorem invoice_total_empty : invoice_total [] = 0 := by decide
+
+theorem discounted_length (lines : List (Int × Int)) (amount : Int) :
+    (discounted lines amount).length = lines.length := by
+  simp [discounted]
+
+theorem discounted_example : discounted [(10, 2), (5, 1)] 3 = [(7, 2), (2, 1)] := by decide

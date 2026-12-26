@@ -26,8 +26,8 @@ check(inferred.include?("«add» (v_x : Int) (v_y : Int) : Int"), inferred)
 check(inferred.include?("«greet» (v_person : String) : String"), inferred)
 
 invalid = INVALID_INPUTS
-invalid.each do |source|
-  Calcite.from_source(source).definitions
+invalid.each do |source, rbs|
+  Calcite.from_source(source, rbs: rbs).definitions
   raise "accepted #{source}"
 rescue Calcite::Error => e
   check(e.message.match?(/\d+:/), e.message)
@@ -152,7 +152,8 @@ Dir.mktmpdir do |dir|
               pairs = small.product(small)
               carts = [[], [[1, 2]], [[3, 4], [-2, 5], [0, 9]], [[7, -1], [2, 2]]]
               { invoice_total: carts.product, line_totals: carts.product, priced_lines: carts.product(small),
-                all_stocked?: carts.product, swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
+                all_stocked?: carts.product, discounted: carts.product(small), priced_positions: [[], [5], [3, -2, 8]].product,
+                paired_up: [[], [5], [3, -2, 8]].product, same_lines: carts.product, discounted_total: carts.product(small), swap: pairs.map { |p| [p] }, add_pairs: pairs.product(pairs), pair_total: pairs.map { |p| [p] },
                 split_amount: small.product(small), share_and_rest: small.product(small), ordered: small.product(small),
                 halve_pair: pairs.product(small), wrapped: small.product(small), choose: small.product(small, small),
                 pick: small.product(pairs), depth: (-2..12).to_a.product, climb: (-2..12).to_a.product, chain: small.product(small) }

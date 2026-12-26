@@ -14,7 +14,7 @@ class Calcite
   TABLE = "List ((Int × Int))".freeze
   # Not in DOMAIN: inference never guesses a pair. A signature must say so.
   PAIR = "Int × Int".freeze
-  # Not a result type: an array of pairs is only read, by blocks, as a parameter.
+  # Not in DOMAIN: inference never guesses it. A signature, or a map block that builds pairs, says so.
   PAIRS = "List (Int × Int)".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
@@ -160,7 +160,6 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
-    fail_at(n, "an array of pairs cannot be returned") if result == PAIRS
     previous = [@current, @self_function, @facts, @pair_result]
     @pair_result = result == PAIR
     @current = n.name
@@ -639,6 +638,10 @@ class Calcite
       fail_at(block, "expected a single block expression")
     end
     op, expected, result = ARRAY_BLOCKS.fetch(n.name)
+    if pair_builder?(n.name, block)
+      expected = PAIR
+      result = PAIRS
+    end
     return pair_block(n, list, names, env, [op, expected, result]) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
@@ -653,6 +656,11 @@ class Calcite
     # Not a Nat result: Ruby's index is an Integer, and Rules has no Option Nat.
     term = "(Option.map Int.ofNat #{term})" if %i[find_index index].include?(n.name)
     [term, result]
+  end
+
+  # Not a computed pair: only a literal `[a, b]` as the whole block makes pairs, as the result type must be certain.
+  def pair_builder?(name, block)
+    %i[map collect].include?(name) && block.body.body.first.is_a?(Ast::ArrayNode)
   end
 
   # Not a general pair: a block over an array of pairs takes `|p|` or `|a, b|` and returns an integer or Boolean.
@@ -699,8 +707,9 @@ class Calcite
       fail_at(block, "expected a single block expression")
     end
     scope = env.merge(item.name => "Int", index.name => "Int")
-    body = forgetting([item.name, index.name]) { expect(block.body.body.first, scope, "Int") }
-    ["(List.mapIdx (fun (position : Nat) (#{local(item.name)} : Int) => let #{local(index.name)} : Int := Int.ofNat position + (#{offset} : Int); #{body}) #{list})", "List Int"]
+    builds = pair_builder?(:map, block)
+    body = forgetting([item.name, index.name]) { expect(block.body.body.first, scope, builds ? PAIR : "Int") }
+    ["(List.mapIdx (fun (position : Nat) (#{local(item.name)} : Int) => let #{local(index.name)} : Int := Int.ofNat position + (#{offset} : Int); #{body}) #{list})", builds ? PAIRS : "List Int"]
   end
 
   # Not reduce without an initial value: an empty array gives nil there. Not symbols: blocks only.

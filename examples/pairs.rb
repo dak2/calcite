@@ -79,3 +79,23 @@ end
 def all_stocked?(lines)
   lines.all? { |_price, qty| qty > 0 }
 end
+
+def discounted(lines, amount)
+  lines.map { |price, qty| [price - amount, qty] }
+end
+
+def priced_positions(prices)
+  prices.map.with_index { |price, i| [i, price] }
+end
+
+def paired_up(xs)
+  xs.map { |x| [x, x * 2] }
+end
+
+def same_lines(lines)
+  lines
+end
+
+def discounted_total(lines, amount)
+  discounted(lines, amount).sum { |price, qty| price * qty }
+end

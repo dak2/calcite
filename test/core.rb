@@ -28,7 +28,7 @@ Dir.mktmpdir do |dir|
     rbs = file.sub(/\.rb\z/, ".rbs")
     [file, File.read(file), File.exist?(rbs) ? File.read(rbs) : nil]
   end
-  cases += INVALID_INPUTS.map { |source| ["invalid #{source}", source, nil] }
+  cases += INVALID_INPUTS.map { |source, rbs| ["invalid #{source}", source, rbs] }
   # Not covered by the examples: deep chains and non-UTF-8 strings.
   cases << ["deep", "def f(x); x#{" + 1" * 300}; end", nil]
   cases << ["binary", "# encoding: binary\ndef f(x); \"\\xff\"; end", nil]
