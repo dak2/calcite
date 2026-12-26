@@ -98,3 +98,7 @@ theorem mirrored_length (xs : List Int) : (mirrored xs).length ≤ 2 * xs.length
   | cons x t ih =>
     simp [mirrored] at *
     split <;> simp <;> omega
+
+theorem triangle_example : triangle 3 = [1, 2, 4, 3, 6, 9] := by decide
+theorem triangle_empty : triangle 0 = [] := by decide
+theorem repeated_steps_example : repeated_steps 3 = [0, 0, 1, 1, 2, 2] := by decide

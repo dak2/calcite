@@ -202,3 +202,13 @@ end
 def products_with_all(xs)
   xs.flat_map { |x| xs.map { |y| x * y } }
 end
+
+#: (Integer) -> Array[Integer]
+def triangle(n)
+  (1..n).flat_map { |i| (1..i).map { |j| i * j } }
+end
+
+#: (Integer) -> Array[Integer]
+def repeated_steps(n)
+  n.times.collect_concat { |i| [i, i] }
+end
