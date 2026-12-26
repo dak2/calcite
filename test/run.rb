@@ -84,6 +84,20 @@ empty_array_cases.each do |body|
 end
 puts "#{empty_array_cases.size} empty array cases accepted"
 
+# Not a preference for the old type: a new value or later use decides the local's type.
+retyped = {
+  "#: (Array[String]) -> Integer\ndef f(ws); ws = [1]; ws.sum; end" => "(let v_ws := ([(1 : Int)] : List Int);",
+  "#: (Array[String]) -> Integer\ndef f(ws); ws = []; ws.sum; end" => "(let v_ws := ([] : List Int);",
+  "#: (Array[String]) -> Array[Integer]\ndef f(ws); ws = []; ws; end" => ": List Int :=",
+  "#: (Array[String]) -> Array[String]\ndef f(ws); ws = []; ws; end" => "(let v_ws := ([] : List String); v_ws)",
+  "def f(n); x = [\"a\"]; x = [n]; x; end" => "(v_n : Int) : List Int :="
+}
+retyped.each do |source, expected|
+  lean = Calcite.from_source(source).definitions.to_s
+  check(lean.include?(expected), "#{source}\n#{lean}")
+end
+puts "#{retyped.size} retyped locals typed by their new value"
+
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|
   Calcite.from_source(source, rbs: rbs).definitions
