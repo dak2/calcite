@@ -187,3 +187,18 @@ end
 def even_count(a, b)
   (a..b).count { |i| i % 2 == 0 }
 end
+
+#: (Array[Integer]) -> Array[Integer]
+def mirrored(xs)
+  xs.flat_map { |x| x > 0 ? [x, -x] : [] }
+end
+
+#: (Array[Integer]) -> Array[Integer]
+def doubled_items(xs)
+  xs.collect_concat { |x| [x, x] }
+end
+
+#: (Array[Integer]) -> Array[Integer]
+def products_with_all(xs)
+  xs.flat_map { |x| xs.map { |y| x * y } }
+end
