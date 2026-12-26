@@ -82,23 +82,36 @@ empty_array_cases.each do |body|
 end
 puts "#{empty_array_cases.size} empty array cases accepted"
 
-# Not a hint from the old type: a new value decides the local's type, so a method's Lean never depends on its neighbours.
-retyped = {
+# Not a guess per `[]`: each one is a type variable solved from its uses, so the generated Lean never depends
+# on a hint or on neighbouring methods. An unconstrained `[]` stays an integer array.
+solved = {
   "#: (Array[String]) -> Integer\ndef f(ws); ws = [1]; ws.sum; end" => "(let v_ws := ([(1 : Int)] : List Int);",
   "#: (Array[String]) -> Array[String]\ndef f(ws); ws = [\"a\"]; ws; end" => "(let v_ws := ([\"a\"] : List String); v_ws)",
-  "def f(n); x = [\"a\"]; x = [n]; x; end" => "(v_n : Int) : List Int :="
+  "def f(n); x = [\"a\"]; x = [n]; x; end" => "(v_n : Int) : List Int :=",
+  "#: (Array[String]) -> Array[String]\ndef f(ws); ws = []; ws; end" => "(let v_ws := ([] : List String); v_ws)",
+  "#: (Array[String]) -> Integer\ndef f(ws); ws = []; ws.size; end" => "(let v_ws := ([] : List Int);",
+  "#: (Array[String]) -> Integer\ndef f(ws); ws = ([]); ws.sum; end" => "(let v_ws := ([] : List Int);",
+  "#: (Array[String]) -> Array[String]\ndef f(ws); x = ws; x = []; x; end" => "(let v_x := ([] : List String); v_x)",
+  "#: (Array[String]) -> Array[String]\ndef f(ws); i = 0; while i < 3; ws = []; i += 1; end; ws; end" => "(let v_ws := ([] : List String);",
+  "#: (String) -> Array[String]\ndef f(t); ws = t.chars; ws = ([]); ws; end" => "(let v_ws := ([] : List String); v_ws)",
+  "#: (Array[String]) -> bool\ndef f(xs); [] == xs; end" => "(([] : List String) == v_xs)",
+  "#: (Array[String]) -> Integer\ndef f(xs); x = []; x.size; end" => "(let v_x := ([] : List Int);",
+  "#: (Array[String], Integer) -> Array[String]\ndef f(ws, n)\n  x = ws\n  n.times do |i|\n    x = n > 1 ? [] : x\n  end\n  x\nend" => "([] : List String)",
+  "#: (Array[String], Integer) -> String\ndef f(ws, n)\n  x = ws\n  1.upto(n) do |i|\n    x = i > 0 ? [] : x\n  end\n  x.join\nend" => "([] : List String)",
+  "def f(n); x = []; x.size + n; end" => "(let v_x := ([] : List Int);"
 }
-retyped.each do |source, expected|
+solved.each do |source, expected|
   lean = Calcite.from_source(source).definitions.to_s
   check(lean.include?(expected), "#{source}\n#{lean}")
 end
 neighbours = [
   "def other(n)\n  n + 1\nend",
   "#: (Array[String]) -> Array[String]\ndef other(ws)\n  n = ws.size\n  n > 0 ? [] : ws\nend",
+  "#: (Array[String]) -> Integer\ndef other(ws)\n  x = []\n  ws = []\n  x.size + ws.size\nend",
   "#: (Array[String]) -> Array[String]\ndef other(ws)\n  ws\nend"
 ]
-alone = retyped.keys.map { |source| Calcite.from_source(source).definitions.to_s }
-retyped.keys.zip(alone).each do |source, lean|
+solved.each_key do |source|
+  lean = Calcite.from_source(source).definitions.to_s
   neighbours.each do |extra|
     together = Calcite.from_source("#{source}\n\n#{extra}").definitions.to_s
     check(together.include?(lean[/def «f».*?:=\n.*?\n/m]), "#{source} next to #{extra}\n#{together}")
@@ -107,7 +120,7 @@ retyped.keys.zip(alone).each do |source, lean|
     check(Calcite.new(input).definitions == together, "Calcite.new differs for #{source}")
   end
 end
-puts "#{retyped.size} retyped locals typed by their new value and unchanged by neighbours"
+puts "#{solved.size} empty arrays solved from their uses and unchanged by neighbours"
 
 # Not a second compile of a branch: the retry for `[]` must not leave an unused loop helper.
 branch_loop = "def f(s, n)\n  if n > 0\n    i = 0\n    while i < n\n      i += 1\n    end\n    s.split(\",\")\n  else\n    []\n  end\nend"
@@ -117,8 +130,8 @@ check(lean.include?("def «f__loop1»") && !lean.include?("f__loop2") && lean[/d
 
 # Not else first: errors come in source order within a branch.
 {
-  "#: (Array[String], Integer) -> Array[String]\ndef f(ws, n)\n  if n > 0\n    ws = []\n    ws\n  else\n    ws = ([])\n    ws\n  end\nend" => "4:5: cannot assign []",
-  "#: (Array[String]) -> Array[String]\ndef f(ws)\n  ws = []\n  ws\nend\n\ndef g; 0; end" => "3:3: cannot assign []"
+  "#: (Array[String], Integer) -> Array[String]\ndef f(ws, n)\n  if n > 0\n    a = 1 + false\n    ws\n  else\n    b = 2 + true\n    ws\n  end\nend" => "4:13: expected Int, got Bool",
+  "#: (Array[String], Array[Integer]) -> bool\ndef f(a, b)\n  x = []\n  a == x && b == x\nend" => "4:13: expected List Int, got List String"
 }.each do |source, message|
   error = begin
     Calcite.from_source(source).definitions
@@ -142,7 +155,8 @@ helper_programs = {
   "def f(s, n)\n  if n > 0\n    if n > 5\n      i = 0\n      while i < n\n        i += 1\n      end\n      s.split(\",\")\n    else\n      []\n    end\n  else\n    []\n  end\nend" => 1,
   "def f(s, n)\n  unless n > 0\n    []\n  else\n    i = 0\n    while i < n\n      i += 1\n    end\n    s.split(\",\")\n  end\nend" => 1,
   "def f(s, n)\n  if n > 0\n    total = 0\n    n.times { |i| total += i }\n    s.split(\",\")\n  else\n    []\n  end\nend" => 1,
-  "def g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend\n\ndef f(s, n)\n  if n > 0\n    k = g(n)\n    s.split(\",\")\n  else\n    []\n  end\nend" => 1
+  "def g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend\n\ndef f(s, n)\n  if n > 0\n    k = g(n)\n    s.split(\",\")\n  else\n    []\n  end\nend" => 1,
+  "def f(s, n)\n  if n > 0\n    k = g(n)\n    s.split(\",\")\n  else\n    []\n  end\nend\n\ndef g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend" => 1
 }
 helper_programs.each do |source, count|
   lean = Calcite.from_source(source).definitions
@@ -274,7 +288,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,

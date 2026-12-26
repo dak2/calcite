@@ -38,6 +38,7 @@ class Calcite
 
     def list_of(element) = LISTS[element]
 
+    # Not the tag itself: only a table has a tag that is not its Lean type.
     def lean_text(type) = type == TABLE ? PAIRS : type
 
     def empty_list(list) = "([] : #{list})"
