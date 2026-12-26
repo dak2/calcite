@@ -10,8 +10,8 @@ class Calcite
   class Error < StandardError; end
   OPTION = "Option Int".freeze
   # Not in TYPES: a table cannot be a parameter or a result.
-  # Not equal to PAIRS: a table is not an Array, though Lean prints both alike.
-  TABLE = "List ((Int × Int))".freeze
+  # Not a Lean string: a table is not an Array, though Lean prints both alike. See lean_text.
+  TABLE = "Table".freeze
   # Not in DOMAIN: inference never guesses a pair. A signature must say so.
   PAIR = "Int × Int".freeze
   # Not in DOMAIN: inference never guesses it. A signature, or a map block that builds pairs, says so.
@@ -109,7 +109,10 @@ class Calcite
     "v_#{name}"
   end
 
-  def binders(f) = f.env.map { |k, t| "(#{local(k)} : #{t})" }.join(" ")
+  # Not the tag itself: only a table has a tag that is not its Lean type.
+  def lean_text(type) = type == TABLE ? "List (Int × Int)" : type
+
+  def binders(f) = f.env.map { |k, t| "(#{local(k)} : #{lean_text(t)})" }.join(" ")
 
   def annotations(node)
     line = node.line - 1
@@ -352,7 +355,7 @@ class Calcite
     state = names.map { |name| local(name) }.join(", ")
     state = "(#{state})" unless names.one?
     # Not a bare pair: `×` is right-associative, so a pair inside the state needs parentheses.
-    type = names.map { |name| env[name] == PAIR && !names.one? ? "(#{PAIR})" : env[name] }.join(" × ")
+    type = names.map { |name| env[name] == PAIR && !names.one? ? "(#{PAIR})" : lean_text(env[name]) }.join(" × ")
     again = "(#{namespace}.«#{helper}» #{args})"
     code = "(if #{test} then (#{steps.join(" ")} #{again}) else #{state})"
     @helpers[@current] << Function.new(helper, env, type, code, measure)
