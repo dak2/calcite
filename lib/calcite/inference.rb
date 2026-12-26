@@ -107,7 +107,7 @@ class Calcite
                  "Int"
                when :reverse
                  fail_at(n, "expected zero arguments") unless args.empty?
-                 constrain(n, operands, [["List Int"], ["String"], [PAIRS]])
+                 constrain(n, operands, [["List Int"], ["String"], [PAIRS], [STRINGS]])
                  receiver
                when :min, :max
                  if args.empty?

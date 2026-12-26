@@ -1338,6 +1338,7 @@ class Calcite
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
       when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
       when :any? then return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+      when :reverse then return ["(List.reverse #{left})", type] if args.empty?
       # Not to_s on elements: Ruby's join converts, but only a String separator and elements are modelled.
       when :join
         return ["(String.join #{left})", "String"] if args.empty?

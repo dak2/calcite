@@ -137,6 +137,23 @@ recursive_loops.each do |source|
   lean = Calcite.from_source(source).definitions
   check(lean.scan(/^def «/) == ["def «", "def «"] && lean.include?("def «f__loop1»") && lean[/def «f» .*/m].include?("f__loop1"), lean)
 end
+# Not leftovers in other shapes: nested, unless, counted and called loops keep exactly their own helpers.
+helper_programs = {
+  "def f(s, n)\n  if n > 0\n    if n > 5\n      i = 0\n      while i < n\n        i += 1\n      end\n      s.split(\",\")\n    else\n      []\n    end\n  else\n    []\n  end\nend" => 1,
+  "def f(s, n)\n  unless n > 0\n    []\n  else\n    i = 0\n    while i < n\n      i += 1\n    end\n    s.split(\",\")\n  end\nend" => 1,
+  "def f(s, n)\n  if n > 0\n    total = 0\n    n.times { |i| total += i }\n    s.split(\",\")\n  else\n    []\n  end\nend" => 1,
+  "def g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend\n\ndef f(s, n)\n  if n > 0\n    k = g(n)\n    s.split(\",\")\n  else\n    []\n  end\nend" => 1
+}
+helper_programs.each do |source, count|
+  lean = Calcite.from_source(source).definitions
+  names = lean.scan(/^def «(\w+__loop\d+)»/).flatten
+  # Not a count of mentions: a recursive helper names itself, so look inside the method that owns it.
+  owned = names.all? do |name|
+    owner = lean[/^def «#{name[/\A\w+?(?=__loop)/]}» .*?(?=^def «|^end )/m]
+    owner&.include?("«#{name}»")
+  end
+  check(names.size == count && owned, "#{source}\n#{lean}")
+end
 puts "branch loop helper and error positions checked"
 
 invalid = INVALID_INPUTS
@@ -257,7 +274,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product,
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
