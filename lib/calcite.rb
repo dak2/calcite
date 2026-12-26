@@ -698,8 +698,49 @@ class Calcite
     ["(List.zip #{expect(left, env, "List Int")} #{expect(right, env, "List Int")})", PAIRS]
   end
 
+  # Not a Range value: Ruby's Range is not an Array, so a range only feeds a block call, `to_a` or `sum`.
+  def range_node(node)
+    node = node.body.body.first while node.is_a?(Ast::ParenthesesNode) && node.body.is_a?(Ast::StatementsNode) && node.body.body.one?
+    node
+  end
+
+  def range_call?(node)
+    node = range_node(node)
+    return true if node.is_a?(Ast::RangeNode)
+    return false unless node.is_a?(Ast::CallNode) && own_receiver?(node) && !node.block && !node.safe_navigation?
+
+    count = node.arguments&.arguments&.size.to_i
+    (node.name == :times && count.zero?) || (node.name == :upto && count == 1)
+  end
+
+  # Not a length check: a descending range is empty in Ruby and `toNat` clamps to 0, so no guard is needed.
+  # Not lazy: Ruby's Range is, so a huge range is instant there but linear in time and memory here.
+  def range_list(node, env)
+    node = range_node(node)
+    if node.is_a?(Ast::RangeNode)
+      fail_at(node, "expected a bounded integer range") unless node.left && node.right
+      low = expect(node.left, env, "Int")
+      high = expect(node.right, env, "Int")
+      inclusive = !node.exclude_end?
+    else
+      args = node.arguments&.arguments || []
+      low, high = node.name == :times ? ["(0 : Int)", expect(node.receiver, env, "Int")] : [expect(node.receiver, env, "Int"), expect(args.first, env, "Int")]
+      inclusive = node.name == :upto
+    end
+    count = inclusive ? "(high - low + 1)" : "(high - low)"
+    "(let low := #{low}; let high := #{high}; List.map (fun k => low + Int.ofNat k) (List.range #{count}.toNat))"
+  end
+
   def array_block(n, env)
-    list, list_type = pair_source?(n.receiver) ? pair_source(n.receiver, env) : expression(n.receiver, env)
+    list, list_type = if pair_source?(n.receiver)
+                        pair_source(n.receiver, env)
+                      elsif range_call?(n.receiver)
+                        # Not index: Ruby's Range and Enumerator have find_index only.
+                        fail_at(n, "index is not a Range method, use find_index") if n.name == :index
+                        [range_list(n.receiver, env), "List Int"]
+                      else
+                        expression(n.receiver, env)
+                      end
     return string_block(n, list, env) if list_type == STRINGS
 
     pairs = list_type == PAIRS
@@ -1201,6 +1242,10 @@ class Calcite
     return indexed_map(n, args, env) if n.block && n.name == :with_index
     fail_at(n, "each_cons(2) must be followed by a block call or to_a") if n.name == :each_cons && own_receiver?(n)
     fail_at(n, "zip must be followed by a block call or to_a") if n.name == :zip && own_receiver?(n)
+    if !n.block && args.empty? && %i[to_a sum].include?(n.name) && range_call?(n.receiver)
+      term = range_list(n.receiver, env)
+      return n.name == :sum ? ["(List.sum #{term})", "Int"] : [term, "List Int"]
+    end
     return pair_source(n.receiver, env) if n.name == :to_a && args.empty? && !n.block && pair_source?(n.receiver)
     if n.block
       return sort_block(n, env) if n.name == :sort && n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty?
