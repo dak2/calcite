@@ -52,6 +52,15 @@ rescue Calcite::Error => e
 end
 puts "#{invalid.size} invalid inputs rejected"
 
+# Not only a position: a table in case/when must fail like `==` on a table.
+{ "def f(n); t = {1 => 1}; case t\n  when {1 => 1} then n\n  else 0\n  end\nend" => "2:8: unsupported Hash operation ==",
+  "def f(n); t = {1 => 1}; u = {1 => 1}; t == u ? n : 0; end" => "1:39: unsupported Hash operation ==" }.each do |source, message|
+  Calcite.from_source(source).definitions
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.end_with?(message), e.message)
+end
+
 Dir.mktmpdir do |dir|
   cli = File.expand_path("bin/calcite")
   # Ruby dispatches [x, 0].max to Array even when the file defines its own max.
