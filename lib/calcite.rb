@@ -18,10 +18,13 @@ class Calcite
   PAIRS = "List (Int × Int)".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
+  # Not in NULLABLE: an integer and a pair meet nil as different Options.
+  PAIR_OPTION = "Option (Int × Int)".freeze
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
-            "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS }.freeze
+            "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
+            "[Integer, Integer]?" => PAIR_OPTION }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
-  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS]
+  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION]
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
   DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)
@@ -164,7 +167,7 @@ class Calcite
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
     previous = [@current, @self_function, @facts, @pair_result]
-    @pair_result = result == PAIR
+    @pair_result = [PAIR, PAIR_OPTION].include?(result)
     @current = n.name
     # Not the caller's guards: the callee's locals are unrelated names.
     @facts = Set.new
@@ -476,9 +479,11 @@ class Calcite
 
   # Not a general union: only an integer and nil meet, as Option Int.
   def join(n, a, b)
-    if [a.last, b.last].any? { |t| NULLABLE.include?(t) }
+    types = [a.last, b.last]
+    if types.any? { |t| NULLABLE.include?(t) || t == PAIR_OPTION }
       return [a.first, b.first, NIL] if a.last == NIL && b.last == NIL
-      return [coerce(n, a, OPTION), coerce(n, b, OPTION), OPTION]
+      want = types.include?(PAIR) || types.include?(PAIR_OPTION) ? PAIR_OPTION : OPTION
+      return [coerce(n, a, want), coerce(n, b, want), want]
     end
     equal_types(n, a.last, b.last)
     [a.first, b.first, a.last]
@@ -487,6 +492,10 @@ class Calcite
   def coerce(n, pair, want)
     code, type = pair
     return code if type.is_a?(String) && type == want
+    if want == PAIR_OPTION
+      return "(none : Option (Int × Int))" if type == NIL
+      return "(some #{code})" if type == PAIR
+    end
     if want == OPTION
       return "(none : Option Int)" if type == NIL
       if type == "Int" || type.is_a?(Array)
@@ -500,7 +509,7 @@ class Calcite
 
   # Not a guess: a two-element array literal is a pair only where a signature wants one.
   # Not tail: a pair argument must not let a branch assign locals the caller then sees.
-  def expect(n, env, type) = coerce(n, expression(n, env, pair: type == PAIR), type)
+  def expect(n, env, type) = coerce(n, expression(n, env, pair: [PAIR, PAIR_OPTION].include?(type)), type)
 
   def pair_literal(n, env)
     fail_at(n, "expected two integers for a pair") unless n.elements.size == 2
@@ -619,7 +628,8 @@ class Calcite
 
   FOLDS = %i[inject reduce].freeze
 
-  PAIR_BLOCKS = %i[sum map collect count all? any? none? select filter find_all reject].freeze
+  PAIR_BLOCKS = %i[sum map collect count all? any? none? select filter find_all reject min_by max_by find detect].freeze
+  PAIR_FINDERS = %i[min_by max_by find detect].freeze
 
   def array_block(n, env)
     list, list_type = expression(n.receiver, env)
@@ -647,6 +657,7 @@ class Calcite
     end
     # Not a list of integers: a filter over pairs keeps whole pairs.
     result = PAIRS if pairs && op == "filter" && result == "List Int"
+    result = PAIR_OPTION if pairs && PAIR_FINDERS.include?(n.name)
     return pair_block(n, list, names, env, [op, expected, result]) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
     body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => "Int"), expected) }
@@ -683,6 +694,7 @@ class Calcite
     param = names.one? ? local(first) : "pair"
     # Not List.partition: reject is filter with the predicate negated.
     body = "(!#{body})" if n.name == :reject
+    return extreme_pairs(n, list, "(fun (#{param} : #{PAIR}) => #{bind}#{body})") if %i[min_by max_by].include?(n.name)
     term = "(#{list}.#{op} (fun (#{param} : #{PAIR}) => #{bind}#{body}))"
     term = "(!#{term})" if n.name == :none?
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
@@ -752,7 +764,8 @@ class Calcite
   # Not narrowed at the nil? receiver: the test needs the Option itself.
   def read_local(n, env, narrow: true)
     type = env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }
-    return [local(n.name), type] unless narrow && type == OPTION && @facts.include?([:nonnull, n.name])
+    return [local(n.name), type] unless narrow && [OPTION, PAIR_OPTION].include?(type) && @facts.include?([:nonnull, n.name])
+    return ["(Option.getD #{local(n.name)} (0, 0))", PAIR] if type == PAIR_OPTION
     ["(Option.getD #{local(n.name)} 0)", "Int"]
   end
 
@@ -930,6 +943,13 @@ class Calcite
     key = "(fun (#{param} : Int) => #{body})"
     step = "(fun (m_best : Int) (m_item : Int) => if (decide (#{key} m_item #{cmp} #{key} m_best)) then m_item else m_best)"
     "(match #{list} with | [] => (none : Option Int) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))"
+  end
+
+  # Not <= or >=: a tie keeps the earlier pair, as Ruby does.
+  def extreme_pairs(n, list, key)
+    cmp = n.name == :min_by ? "<" : ">"
+    step = "(fun (m_best : #{PAIR}) (m_item : #{PAIR}) => if (decide (#{key} m_item #{cmp} #{key} m_best)) then m_item else m_best)"
+    ["(match #{list} with | [] => (none : Option (#{PAIR})) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))", PAIR_OPTION]
   end
 
   # Not List.diff or Array.inter: element order and duplicates must match Ruby (first occurrences, left order).
@@ -1195,7 +1215,7 @@ class Calcite
         when :negative? then return ["(decide (#{left} < 0))", "Bool"]
         end
       end
-      return ["(Option.isNone #{left})", "Bool"] if n.name == :nil? && type == OPTION
+      return ["(Option.isNone #{left})", "Bool"] if n.name == :nil? && [OPTION, PAIR_OPTION].include?(type)
       return ["(!#{left})", "Bool"] if n.name == :! && type == "Bool"
       return ["(-#{left})", "Int"] if n.name == :-@ && type == "Int"
     elsif args.size == 1
@@ -1206,6 +1226,7 @@ class Calcite
         # Not ==: Ruby ignores Hash order, lists do not.
         fail_at(n, "unsupported Hash comparison") if type == TABLE
         right, right_type = expression(args.first, env)
+        fail_at(n, "unsupported nullable pair comparison") if [type, right_type].include?(PAIR_OPTION)
         if NULLABLE.include?(type) || NULLABLE.include?(right_type)
           return ["(#{coerce(n, [left, type], OPTION)} #{op} #{coerce(n, [right, right_type], OPTION)})", "Bool"]
         end
