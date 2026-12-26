@@ -81,3 +81,18 @@ end
 def numbered_total(xs)
   xs.map.with_index(1) { |x, n| x * n }.sum
 end
+
+#: (Array[Integer]) -> Array[Integer]
+def differences(xs)
+  xs.each_cons(2).map { |a, b| b - a }
+end
+
+#: (Array[Integer]) -> bool
+def ascending?(xs)
+  xs.each_cons(2).all? { |a, b| a <= b }
+end
+
+#: (Array[Integer]) -> Integer
+def rises(xs)
+  xs.each_cons(2).count { |a, b| b > a }
+end

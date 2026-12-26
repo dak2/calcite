@@ -36,3 +36,9 @@ theorem lowest_edge_example : lowest_edge [1, 2, 3] = 10 := by decide
 theorem weighted_example : weighted [5, 6, 7] = [0, 6, 14] := by decide
 
 theorem numbered_total_example : numbered_total [5, 6, 7] = 38 := by decide
+
+theorem differences_example : differences [1, 4, 9, 16] = [3, 5, 7] := by decide
+
+theorem differences_short : differences [7] = [] := by decide
+
+theorem ascending_example : ascending? [1, 2, 2, 5] = true := by decide

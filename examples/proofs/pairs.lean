@@ -53,3 +53,7 @@ theorem priciest_line_empty : priciest_line [] = none := by decide
 theorem priciest_line_tie : priciest_line [(2, 3), (3, 2)] = some (2, 3) := by decide
 
 theorem first_stocked_example : first_stocked [(1, 0), (4, 2), (5, 6)] = some (4, 2) := by decide
+
+theorem neighbours_example : neighbours [1, 2, 3] = [(1, 2), (2, 3)] := by decide
+
+theorem neighbours_single : neighbours [4] = [] := by decide

@@ -631,8 +631,19 @@ class Calcite
   PAIR_BLOCKS = %i[sum map collect count all? any? none? select filter find_all reject min_by max_by find detect].freeze
   PAIR_FINDERS = %i[min_by max_by find detect].freeze
 
+  def cons_call?(node) = node.is_a?(Ast::CallNode) && node.name == :each_cons && node.receiver && !node.block
+
+  # Not a value: Ruby's each_cons is an Enumerator, so it only feeds a block call or `to_a`.
+  # Not each_cons(n): only adjacent pairs, which `List.zip` truncates to the shorter tail.
+  def consecutive_pairs(node, env)
+    args = node.arguments&.arguments || []
+    fail_at(node, "expected each_cons(2)") unless args.size == 1 && args.first.is_a?(Ast::IntegerNode) && args.first.value == 2
+    fail_at(node, "unsupported safe navigation") if node.safe_navigation?
+    ["(let list := #{expect(node.receiver, env, "List Int")}; List.zip list (List.tail list))", PAIRS]
+  end
+
   def array_block(n, env)
-    list, list_type = expression(n.receiver, env)
+    list, list_type = cons_call?(n.receiver) ? consecutive_pairs(n.receiver, env) : expression(n.receiver, env)
     pairs = list_type == PAIRS
     list = coerce(n.receiver, [list, list_type], "List Int") unless pairs
     fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
@@ -1089,6 +1100,7 @@ class Calcite
       return array_fold(n, args.first, env)
     end
     return indexed_map(n, args, env) if n.block && n.name == :with_index
+    return consecutive_pairs(n.receiver, env) if n.name == :to_a && args.empty? && !n.block && cons_call?(n.receiver)
     if n.block
       return sort_block(n, env) if n.name == :sort && n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty?
       unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty? && ARRAY_BLOCKS.key?(n.name)

@@ -37,4 +37,6 @@ class Object
   def stocked_price: (Array[[Integer, Integer]]) -> Integer
   def maybe_line: (Integer, Integer) -> [Integer, Integer]?
   def line_price: ([Integer, Integer]?) -> Integer
+  def neighbours: (Array[Integer]) -> Array[[Integer, Integer]]
+  def steps: (Array[Integer]) -> Array[[Integer, Integer]]
 end
