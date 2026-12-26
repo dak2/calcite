@@ -16,4 +16,9 @@ class Object
   def line_totals: (Array[[Integer, Integer]]) -> Array[Integer]
   def priced_lines: (Array[[Integer, Integer]], Integer) -> Integer
   def all_stocked?: (Array[[Integer, Integer]]) -> bool
+  def discounted: (Array[[Integer, Integer]], Integer) -> Array[[Integer, Integer]]
+  def priced_positions: (Array[Integer]) -> Array[[Integer, Integer]]
+  def paired_up: (Array[Integer]) -> Array[[Integer, Integer]]
+  def same_lines: (Array[[Integer, Integer]]) -> Array[[Integer, Integer]]
+  def discounted_total: (Array[[Integer, Integer]], Integer) -> Integer
 end
