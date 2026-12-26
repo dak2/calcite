@@ -586,6 +586,8 @@ class Calcite
 
   def case_test(item, env, type)
     return expect(item, env, "Bool") unless type
+    # Not ==: Ruby ignores Hash order, lists do not.
+    fail_at(item, "unsupported Hash comparison") if type == TABLE
     return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Ast::RangeNode)
 
     equal_types(item, type, "Int")

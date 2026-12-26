@@ -174,6 +174,7 @@ INVALID_INPUTS = [
   "def f(xs); xs.sort { |a, b| a - b }; end",
   "def f(xs); xs.sort { |a| a }; end",
   "def f(xs); xs.sort { |a, b| b <=> a; a <=> b }; end",
+  "def f(n); t = {1 => 1, 2 => 2}; case t\n  when {2 => 2, 1 => 1} then n\n  else 0\n  end\nend",
   "def f(xs); xs.empty? ? 0 : xs.sort { |a, b| 1 }.first + 1; end",
   "#: ([Integer, Integer]) -> Integer\ndef first(p); p[0]; end\n#: (Integer) -> Integer\ndef f(x); first(if x > 0; x = 7; [x, x]; else; [0, 0]; end) + x; end",
   "#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.map.with_index { |x| x }; end",
