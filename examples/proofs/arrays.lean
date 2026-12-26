@@ -77,6 +77,17 @@ theorem products_example : products [2, 3] [4, 5] = [8, 15] := by decide
 theorem agreements_example : agreements [1, 2, 3] [1, 0, 3] = 2 := by decide
 theorem zipped_count_example : zipped_count [1, 2] [3, 4] = 2 := by decide
 
+theorem square_sum_example : square_sum 3 = 14 := by decide
+theorem square_sum_empty : square_sum 0 = 0 := by decide
+theorem instalments_example : instalments 120 3 = [10, 20, 30] := by decide
+theorem even_steps_example : even_steps 3 = [0, 2, 4] := by decide
+theorem total_between_descending : total_between 5 2 = 0 := by decide
+theorem below_example : below 3 = [0, 1, 2] := by decide
+theorem even_count_example : even_count (-2) 5 = 4 := by decide
+
+theorem below_length (n : Int) : (below n).length = n.toNat := by
+  simp [below]
+
 theorem mirrored_example : mirrored [3, -1, 2] = [3, -3, 2, -2] := by decide
 theorem doubled_items_example : doubled_items [1, 2, 1] = [1, 1, 2, 2, 1, 1] := by decide
 theorem products_with_all_example : products_with_all [2, 3] = [4, 6, 6, 9] := by decide
@@ -87,3 +98,7 @@ theorem mirrored_length (xs : List Int) : (mirrored xs).length ≤ 2 * xs.length
   | cons x t ih =>
     simp [mirrored] at *
     split <;> simp <;> omega
+
+theorem triangle_example : triangle 3 = [1, 2, 4, 3, 6, 9] := by decide
+theorem triangle_empty : triangle 0 = [] := by decide
+theorem repeated_steps_example : repeated_steps 3 = [0, 0, 1, 1, 2, 2] := by decide
