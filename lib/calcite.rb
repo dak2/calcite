@@ -18,15 +18,17 @@ class Calcite
   PAIRS = "List (Int × Int)".freeze
   # Not a stored value: a local or result is rejected, so it is only consumed or compared in place.
   PARTITION = "List Int × List Int".freeze
+  # Not in DOMAIN: inference never guesses an array of strings. A signature or a string literal says so.
+  STRINGS = "List String".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
   # Not in NULLABLE: an integer and a pair meet nil as different Options.
   PAIR_OPTION = "Option (Int × Int)".freeze
   TYPES = { "Integer" => "Int", "bool" => "Bool", "String" => "String", "Array[Integer]" => "List Int",
             "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
-            "[Integer, Integer]?" => PAIR_OPTION }.freeze
+            "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
-  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION]
+  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION, STRINGS]
   # Not only TYPES: a partition or a table has no signature type but still joins its own kind.
   EQUATABLE = (TYPES.values + [PARTITION, TABLE]).freeze
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
@@ -126,7 +128,7 @@ class Calcite
     comment = @comments[line]
     return unless comment&.start_with?("#:")
     @comments.delete(line)
-    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\]|\[Integer, Integer\])\z/.match(comment)
+    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\]|Array\[String\]|\[Integer, Integer\])\z/.match(comment)
     fail_at(node, "invalid signature") unless match
     args = match[1].strip
     # Not split(","): a pair type `[Integer, Integer]` contains a comma.
@@ -492,13 +494,19 @@ class Calcite
       want = types.include?(PAIR) || types.include?(PAIR_OPTION) ? PAIR_OPTION : OPTION
       return [coerce(n, a, want), coerce(n, b, want), want]
     end
+    return [coerce(n, a, STRINGS), coerce(n, b, STRINGS), STRINGS] if types.include?(STRINGS)
+
     equal_types(n, a.last, b.last)
     [a.first, b.first, a.last]
   end
 
+  EMPTY_INTS = "([] : List Int)".freeze
+
   def coerce(n, pair, want)
     code, type = pair
     return code if type.is_a?(String) && type == want
+    # Not a typed literal: `[]` is an empty Integer list until a string array is wanted.
+    return "([] : List String)" if want == STRINGS && code == EMPTY_INTS
     if want == PAIR_OPTION
       return "(none : Option (Int × Int))" if type == NIL
       return "(some #{code})" if type == PAIR
@@ -537,6 +545,10 @@ class Calcite
     when Ast::HashNode then [hash_table(n, env), TABLE]
     when Ast::ArrayNode
       return [pair_literal(n, env), PAIR] if pair || (tail && @pair_result)
+      if n.elements.any?(Ast::StringNode)
+        items = n.elements.map { |item| expect(item, env, "String") }
+        return ["([#{items.join(", ")}] : List String)", STRINGS]
+      end
       items = n.elements.map { |item| expect(item, env, "Int") }
       ["([#{items.join(", ")}] : List Int)", "List Int"]
     when Ast::IntegerNode then ["(#{n.value} : Int)", "Int"]
@@ -676,6 +688,8 @@ class Calcite
 
   def array_block(n, env)
     list, list_type = pair_source?(n.receiver) ? pair_source(n.receiver, env) : expression(n.receiver, env)
+    return string_block(n, list, env) if list_type == STRINGS
+
     pairs = list_type == PAIRS
     list = coerce(n.receiver, [list, list_type], "List Int") unless pairs
     fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
@@ -721,6 +735,37 @@ class Calcite
   # Not a computed pair: only a literal `[a, b]` as the whole block makes pairs, as the result type must be certain.
   def pair_builder?(name, block)
     %i[map collect].include?(name) && block.body.body.first.is_a?(Ast::ArrayNode)
+  end
+
+  STRING_BLOCKS = %i[select filter find_all reject count all? any? none? map collect].freeze
+
+  # Not the Int block path: the parameter is a String, and `map` takes its result type from the body.
+  def string_block(n, list, env)
+    args = n.arguments&.arguments || []
+    fail_at(n, "expected select, reject, count, all?, any?, none? or map on an array of strings") unless STRING_BLOCKS.include?(n.name) && args.empty?
+    param = counted_param(n.block)
+    fail_at(n.block, "expected one explicit block parameter") unless param
+    body = n.block.body
+    fail_at(n.block, "expected a single block expression") unless body.is_a?(Ast::StatementsNode) && body.body.size == 1
+    inner = env.merge(param => "String")
+    fun = lambda do |code|
+      "(fun (#{local(param)} : String) => #{code})"
+    end
+    if %i[map collect].include?(n.name)
+      code, type = forgetting([param]) { expression(body.body.first, inner) }
+      fail_at(n, "expected a String or Integer block result") unless %w[String Int].include?(type)
+      return ["(#{list}.map #{fun.call(code)})", type == "String" ? STRINGS : "List Int"]
+    end
+    test = forgetting([param]) { expect(body.body.first, inner, "Bool") }
+    test = "(!#{test})" if n.name == :reject
+    kept = "(#{list}.filter #{fun.call(test)})"
+    case n.name
+    when :count then ["(Int.ofNat (List.length #{kept}))", "Int"]
+    when :all? then ["(#{list}.all #{fun.call(test)})", "Bool"]
+    when :any? then ["(#{list}.any #{fun.call(test)})", "Bool"]
+    when :none? then ["(!(#{list}.any #{fun.call(test)}))", "Bool"]
+    else [kept, STRINGS]
+    end
   end
 
   # Not a general pair: a block over an array of pairs takes `|p|` or `|a, b|` and returns an integer or Boolean.
@@ -1189,6 +1234,17 @@ class Calcite
       end
     end
     return int_range(n, left, args, env) if type == "Int" && %i[clamp between?].include?(n.name) && args.size == 2
+    if type == STRINGS
+      case n.name
+      when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?
+      when :empty? then return ["(List.isEmpty #{left})", "Bool"] if args.empty?
+      when :any? then return ["(!(List.isEmpty #{left}))", "Bool"] if args.empty?
+      # Not to_s on elements: Ruby's join converts, but only a String separator and elements are modelled.
+      when :join
+        return ["(String.join #{left})", "String"] if args.empty?
+        return ["(String.intercalate #{expect(args.first, env, "String")} #{left})", "String"] if args.size == 1
+      end
+    end
     if type == PAIRS
       case n.name
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", "Int"] if args.empty?

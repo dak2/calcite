@@ -65,3 +65,48 @@ end
 def compare_text(a, b)
   a <=> b
 end
+
+#: (Array[String]) -> String
+def dashed(codes)
+  codes.select { |s| !s.empty? }.join("-")
+end
+
+#: (Array[String]) -> Integer
+def total_chars(names)
+  names.map { |s| s.size }.sum
+end
+
+#: (Array[String]) -> Array[String]
+def shout(names)
+  names.map { |s| s + "!" }
+end
+
+#: (Array[String], Integer) -> Array[String]
+def pick(names, n)
+  n > 0 ? names : []
+end
+
+#: (Array[String]) -> String
+def glued(names)
+  names.reject { |s| s.size > 2 }.join
+end
+
+#: (Array[String]) -> bool
+def any_blank?(names)
+  names.any? { |s| s.empty? } && names.size > 1
+end
+
+#: (Array[String]) -> Integer
+def short_count(names)
+  names.count { |s| s.size < 2 }
+end
+
+#: (Array[String]) -> bool
+def same_as_greeting?(names)
+  names == ["hi", "there"] || names.empty?
+end
+
+#: (Array[String]) -> Integer
+def words_after(names)
+  names.size == 0 ? 0 : names.map { |s| s.size }.sum
+end

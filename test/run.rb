@@ -152,7 +152,11 @@ Dir.mktmpdir do |dir|
             when "strings"
               texts = ["", "a", "ab", "cab", "café", "é", "e\u0301", "🔷", "a\0b", "\"\\\n"]
               pairs = texts.product(texts)
+              wlists = [[], [""], ["a"], ["a", "", "bc"], ["café", "e\u0301"], ["x", "x"], ["hi", "there"], ["🔷", "cab", ""]]
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
+                dashed: wlists.product, total_chars: wlists.product, shout: wlists.product, pick: wlists.product(ints),
+                glued: wlists.product, any_blank?: wlists.product, short_count: wlists.product,
+                same_as_greeting?: wlists.product, words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
                 before_m: texts.product, ordered: pairs, after_m: texts.product, at_least: pairs,
                 price_label: texts.product(ints), digits: ints.product,
