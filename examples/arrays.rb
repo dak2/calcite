@@ -157,3 +157,33 @@ def zipped_count(xs, ys)
   return 0 unless xs.size == ys.size
   xs.zip(ys).to_a.size
 end
+
+#: (Integer) -> Integer
+def square_sum(n)
+  (1..n).sum { |i| i * i }
+end
+
+#: (Integer, Integer) -> Array[Integer]
+def instalments(principal, months)
+  (1..months).map { |i| principal * i / 12 }
+end
+
+#: (Integer) -> Array[Integer]
+def even_steps(n)
+  n.times.map { |i| i * 2 }
+end
+
+#: (Integer, Integer) -> Integer
+def total_between(a, b)
+  a.upto(b).sum
+end
+
+#: (Integer) -> Array[Integer]
+def below(n)
+  (0...n).to_a
+end
+
+#: (Integer, Integer) -> Integer
+def even_count(a, b)
+  (a..b).count { |i| i % 2 == 0 }
+end

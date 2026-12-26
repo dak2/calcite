@@ -76,3 +76,14 @@ theorem products_example : products [2, 3] [4, 5] = [8, 15] := by decide
 
 theorem agreements_example : agreements [1, 2, 3] [1, 0, 3] = 2 := by decide
 theorem zipped_count_example : zipped_count [1, 2] [3, 4] = 2 := by decide
+
+theorem square_sum_example : square_sum 3 = 14 := by decide
+theorem square_sum_empty : square_sum 0 = 0 := by decide
+theorem instalments_example : instalments 120 3 = [10, 20, 30] := by decide
+theorem even_steps_example : even_steps 3 = [0, 2, 4] := by decide
+theorem total_between_descending : total_between 5 2 = 0 := by decide
+theorem below_example : below 3 = [0, 1, 2] := by decide
+theorem even_count_example : even_count (-2) 5 = 4 := by decide
+
+theorem below_length (n : Int) : (below n).length = n.toNat := by
+  simp [below]
