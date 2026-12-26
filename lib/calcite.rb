@@ -40,7 +40,7 @@ class Calcite
     @annotations = @pending.transform_values { |node| annotations(node) }
     read_rbs(input.rbs) if input.rbs
     @signatures = {}
-    infer_types if @annotations.value?(nil)
+    solve_types
     @pending.keys.each { |name| compile_method(name) }
     @comments.each do |line, text|
       if text.match?(/\A#\s*(?:requires|ensures):/)
@@ -96,8 +96,6 @@ class Calcite
     raise Error, "unsupported identifier #{name}" unless name.match?(/\A[a-zA-Z_][a-zA-Z_0-9]*\z/)
     "v_#{name}"
   end
-
-  # Not the tag itself: only a table has a tag that is not its Lean type.
 
   def binders(f) = f.env.map { |k, t| "(#{local(k)} : #{lean_text(t)})" }.join(" ")
 
@@ -306,16 +304,7 @@ class Calcite
     ["(let dividend := #{left}; (#{parts.join(", ")}))", PAIR]
   end
 
-  def empty_array?(node)
-    return node.elements.empty? if node.is_a?(Ast::ArrayNode)
-    node.is_a?(Ast::ParenthesesNode) && node.body.is_a?(Ast::StatementsNode) && node.body.body.size == 1 && empty_array?(node.body.body.first)
-  end
-
   def write_value(n, env)
-    # Not a typed `[]`: its element type would depend on later uses, which changes inferred signatures.
-    if env[n.name] == STRINGS && empty_array?(n.value)
-      fail_at(n, "cannot assign [] to a string array; return it or compare with it instead")
-    end
     value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
     fail_at(n, "expected `a, b = xs.partition { ... }`") if type == PARTITION
@@ -493,8 +482,6 @@ class Calcite
       want = types.include?(PAIR) || types.include?(PAIR_OPTION) ? PAIR_OPTION : OPTION
       return [coerce(n, a, want), coerce(n, b, want), want]
     end
-    return [coerce(n, a, STRINGS), coerce(n, b, STRINGS), STRINGS] if types.include?(STRINGS)
-
     equal_types(n, a.last, b.last)
     [a.first, b.first, a.last]
   end
@@ -502,8 +489,6 @@ class Calcite
   def coerce(n, pair, want)
     code, type = pair
     return code if type.is_a?(String) && type == want
-    # Not only the hint: a bare `[]` that reached here untyped is still an empty string array.
-    return empty_list(STRINGS) if want == STRINGS && code == empty_list(INTS)
     if want == PAIR_OPTION
       return "(none : Option (Int × Int))" if type == NIL
       return "(some #{code})" if type == PAIR
@@ -543,9 +528,7 @@ class Calcite
     when Ast::ArrayNode
       hint = want || (tail && @result_want)
       return [pair_literal(n, env), PAIR] if [PAIR, PAIR_OPTION].include?(hint)
-      # Not a text match: the expected type reaches `[]` through branches and tails.
-      return [empty_list(STRINGS), STRINGS] if hint == STRINGS && n.elements.empty?
-
+      return empty_list_var(n) if n.elements.empty? && (@constraints || @empty_types.key?(n))
       if hint == STRINGS || n.elements.any?(Ast::StringNode)
         items = n.elements.map { |item| expect(item, env, STRING) }
         return [list_literal(items, STRINGS), STRINGS]
@@ -578,14 +561,7 @@ class Calcite
         end
         [yes, no]
       end
-      mark = helper_mark
       yes, other = both.call(want)
-      # Not a text match: a string array in one branch is the hint for `[]` in the other.
-      if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?(INTS)
-        # Not both attempts: the first one's loop helpers would be left behind unused.
-        reset_helpers(mark)
-        yes, other = both.call(STRINGS)
-      end
       branch(n, yes, other, env)
     when Ast::CaseNode then case_expression(n, env, tail, want)
     when Ast::CallNode then call(n, env)
@@ -745,6 +721,7 @@ class Calcite
                       else
                         expression(n.receiver, env)
                       end
+    list_type = settled(list_type)
     return string_block(n, list, env) if list_type == STRINGS
 
     pairs = list_type == PAIRS
