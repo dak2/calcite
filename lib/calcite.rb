@@ -192,6 +192,13 @@ class Calcite
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
   end
 
+  def helper_mark = [@helpers[@current].size, @loops[@current]]
+
+  def reset_helpers(mark)
+    @helpers[@current].slice!(mark.first..)
+    @loops[@current] = mark.last
+  end
+
   # A recursive call needs its result type before the body is known. Try each
   # type and keep the only one the body agrees with.
   def recursive_body(n, env, result)
@@ -202,11 +209,16 @@ class Calcite
                    @constraints ? [DOMAIN.dup] : DOMAIN
                  end
     found = candidates.filter_map do |type|
+      mark = helper_mark
       @self_function = Function.new(n.name, env, type, nil, nil)
       code, actual = sequence(n.body.body, env)
       [coerce(n, [code, actual], type), type]
     rescue Error
       raise if candidates.one?
+
+      # Not the failed candidate's helpers: nothing calls them.
+      reset_helpers(mark)
+      nil
     end
     fail_at(n, "ambiguous result type for recursive #{n.name}. Supply a signature") unless found.one?
     found.first
@@ -316,9 +328,14 @@ class Calcite
     ["(let dividend := #{left}; (#{parts.join(", ")}))", PAIR]
   end
 
+  def empty_array?(node)
+    return node.elements.empty? if node.is_a?(Ast::ArrayNode)
+    node.is_a?(Ast::ParenthesesNode) && node.body.is_a?(Ast::StatementsNode) && node.body.body.size == 1 && empty_array?(node.body.body.first)
+  end
+
   def write_value(n, env)
     # Not a typed `[]`: its element type would depend on later uses, which changes inferred signatures.
-    if env[n.name] == STRINGS && n.value.is_a?(Ast::ArrayNode) && n.value.elements.empty?
+    if env[n.name] == STRINGS && empty_array?(n.value)
       fail_at(n, "cannot assign [] to a string array; return it or compare with it instead")
     end
     value, type = expression(n.value, env)
@@ -576,14 +593,21 @@ class Calcite
       fail_at(n, "both branches required") unless n.statements && alt&.statements
       holds = !n.is_a?(Ast::UnlessNode)
       both = lambda do |hint|
+        # Not else first: errors must come in source order.
+        yes = assuming(n.predicate, holds) { branch_body(n.statements, env, tail, hint) }
         no = assuming(n.predicate, !holds) do
           alt.is_a?(Ast::ElseNode) ? branch_body(alt.statements, env, tail, hint) : expression(alt, env, tail: tail, want: hint)
         end
-        [assuming(n.predicate, holds) { branch_body(n.statements, env, tail, hint) }, no]
+        [yes, no]
       end
+      mark = helper_mark
       yes, other = both.call(want)
       # Not a text match: a string array in one branch is the hint for `[]` in the other.
-      yes, other = both.call(STRINGS) if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?("List Int")
+      if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?("List Int")
+        # Not both attempts: the first one's loop helpers would be left behind unused.
+        reset_helpers(mark)
+        yes, other = both.call(STRINGS)
+      end
       branch(n, yes, other, env)
     when Ast::CaseNode then case_expression(n, env, tail, want)
     when Ast::CallNode then call(n, env)

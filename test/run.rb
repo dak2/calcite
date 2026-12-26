@@ -109,6 +109,36 @@ retyped.keys.zip(alone).each do |source, lean|
 end
 puts "#{retyped.size} retyped locals typed by their new value and unchanged by neighbours"
 
+# Not a second compile of a branch: the retry for `[]` must not leave an unused loop helper.
+branch_loop = "def f(s, n)\n  if n > 0\n    i = 0\n    while i < n\n      i += 1\n    end\n    s.split(\",\")\n  else\n    []\n  end\nend"
+lean = Calcite.from_source(branch_loop).definitions
+check(lean.scan(/^def «/).size == 2 && lean.include?("«f» (v_s : String) (v_n : Int) : List String :="), lean)
+check(lean.include?("def «f__loop1»") && !lean.include?("f__loop2") && lean[/def «f» .*/m].include?("f__loop1"), lean)
+
+# Not else first: errors come in source order within a branch.
+{
+  "#: (Array[String], Integer) -> Array[String]\ndef f(ws, n)\n  if n > 0\n    ws = []\n    ws\n  else\n    ws = ([])\n    ws\n  end\nend" => "4:5: cannot assign []",
+  "#: (Array[String]) -> Array[String]\ndef f(ws)\n  ws = []\n  ws\nend\n\ndef g; 0; end" => "3:3: cannot assign []"
+}.each do |source, message|
+  error = begin
+    Calcite.from_source(source).definitions
+    nil
+  rescue Calcite::Error => e
+    e.message
+  end
+  check(error&.start_with?(message), "#{source}\n=> #{error.inspect}")
+end
+# Not the failed result candidates' helpers: a recursive method without a signature tries each type.
+recursive_loops = [
+  "def f(n)\n  if n <= 0\n    i = 0\n    while i < 2\n      i += 1\n    end\n    i\n  else\n    f(n - 1) + 1\n  end\nend",
+  "def f(n)\n  if n > 0\n    f(n - 1) + 1\n  else\n    i = 0\n    while i < 2\n      i += 1\n    end\n    i\n  end\nend"
+]
+recursive_loops.each do |source|
+  lean = Calcite.from_source(source).definitions
+  check(lean.scan(/^def «/) == ["def «", "def «"] && lean.include?("def «f__loop1»") && lean[/def «f» .*/m].include?("f__loop1"), lean)
+end
+puts "branch loop helper and error positions checked"
+
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|
   Calcite.from_source(source, rbs: rbs).definitions
