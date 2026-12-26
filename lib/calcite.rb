@@ -639,7 +639,10 @@ class Calcite
   PAIR_BLOCKS = %i[sum map collect count all? any? none? select filter find_all reject min_by max_by find detect].freeze
   PAIR_FINDERS = %i[min_by max_by find detect].freeze
 
-  def cons_call?(node) = node.is_a?(Ast::CallNode) && node.name == :each_cons && node.receiver && !node.block
+  def cons_call?(node) = node.is_a?(Ast::CallNode) && node.name == :each_cons && own_receiver?(node) && !node.block
+
+  # Not Array: a method of this module may share a built-in's name.
+  def own_receiver?(node) = node.receiver && !(@module_name && node.receiver.is_a?(Ast::SelfNode))
 
   # Not a value: Ruby's each_cons is an Enumerator, so it only feeds a block call or `to_a`.
   # Not each_cons(n): only adjacent pairs, which `List.zip` truncates to the shorter tail.
@@ -1115,7 +1118,7 @@ class Calcite
       return array_fold(n, args.first, env)
     end
     return indexed_map(n, args, env) if n.block && n.name == :with_index
-    fail_at(n, "each_cons(2) must be followed by a block call or to_a") if n.name == :each_cons
+    fail_at(n, "each_cons(2) must be followed by a block call or to_a") if n.name == :each_cons && own_receiver?(n)
     return consecutive_pairs(n.receiver, env) if n.name == :to_a && args.empty? && !n.block && cons_call?(n.receiver)
     if n.block
       return sort_block(n, env) if n.name == :sort && n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty?

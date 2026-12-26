@@ -149,11 +149,11 @@ Dir.mktmpdir do |dir|
                 price_label: texts.product(ints), digits: ints.product,
                 receipt: texts.product(ints), backwards_text: texts.product, compare_text: pairs, plain_quote: texts.product, empty_text: [[]] }
             when "helpers"
-              { delivery: ints.product(bools), free?: ints.product(bools), qualified?: ints.product }
+              { delivery: ints.product(bools), free?: ints.product(bools), qualified?: ints.product, each_cons: ints.product, next_window: ints.product }
             when "invoice"
               modes = %w[pickup express standard]
               carts = lists + [[4999], [4999, 1], [5001], [2500, 2500, -1]]
-              { total: carts.product(modes), tax: ints.product, shipping: ints.product(modes) }
+              { total: carts.product(modes), tax: ints.product, shipping: ints.product(modes), each_cons: ints.product, next_window: ints.product }
             when "recursion"
               small = (-3..12).to_a
               { factorial: small.product, sum_to: small.product, even_steps?: small.product,
