@@ -1100,6 +1100,7 @@ class Calcite
       return array_fold(n, args.first, env)
     end
     return indexed_map(n, args, env) if n.block && n.name == :with_index
+    fail_at(n, "each_cons(2) must be followed by a block call or to_a") if n.name == :each_cons
     return consecutive_pairs(n.receiver, env) if n.name == :to_a && args.empty? && !n.block && cons_call?(n.receiver)
     if n.block
       return sort_block(n, env) if n.name == :sort && n.receiver && n.block.is_a?(Ast::BlockNode) && args.empty?
