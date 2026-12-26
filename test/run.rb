@@ -54,8 +54,6 @@ empty_array_cases = [
   "def f(ws, n)\n  return ws if n > 5\n  []\nend",
   "def f(ws, n)\n  return [] if n > 5\n  [\"x\"]\nend",
   "def f(ws, n)\n  x = []\n  x = ws\n  x\nend",
-  "def f(ws, n)\n  x = ws\n  x = []\n  x\nend",
-  "def f(ws, n)\n  i = 0\n  while i < n\n    ws = []\n    i += 1\n  end\n  ws\nend",
   "def f(ws, n)\n  i = 0\n  while i < n\n    ws = ws.reject { |s| s.empty? }\n    i += 1\n  end\n  ws\nend",
   "def f(ws, n)\n  case n\n  when 0 then []\n  else ws\n  end\nend",
   "def f(ws, n)\n  case n\n  when 0 then ws\n  when 1 then []\n  else [\"z\"]\n  end\nend",
@@ -84,19 +82,32 @@ empty_array_cases.each do |body|
 end
 puts "#{empty_array_cases.size} empty array cases accepted"
 
-# Not a preference for the old type: a new value or later use decides the local's type.
+# Not a hint from the old type: a new value decides the local's type, so a method's Lean never depends on its neighbours.
 retyped = {
   "#: (Array[String]) -> Integer\ndef f(ws); ws = [1]; ws.sum; end" => "(let v_ws := ([(1 : Int)] : List Int);",
-  "#: (Array[String]) -> Integer\ndef f(ws); ws = []; ws.sum; end" => "(let v_ws := ([] : List Int);",
-  "#: (Array[String]) -> Array[Integer]\ndef f(ws); ws = []; ws; end" => ": List Int :=",
-  "#: (Array[String]) -> Array[String]\ndef f(ws); ws = []; ws; end" => "(let v_ws := ([] : List String); v_ws)",
+  "#: (Array[String]) -> Array[String]\ndef f(ws); ws = [\"a\"]; ws; end" => "(let v_ws := ([\"a\"] : List String); v_ws)",
   "def f(n); x = [\"a\"]; x = [n]; x; end" => "(v_n : Int) : List Int :="
 }
 retyped.each do |source, expected|
   lean = Calcite.from_source(source).definitions.to_s
   check(lean.include?(expected), "#{source}\n#{lean}")
 end
-puts "#{retyped.size} retyped locals typed by their new value"
+neighbours = [
+  "def other(n)\n  n + 1\nend",
+  "#: (Array[String]) -> Array[String]\ndef other(ws)\n  n = ws.size\n  n > 0 ? [] : ws\nend",
+  "#: (Array[String]) -> Array[String]\ndef other(ws)\n  ws\nend"
+]
+alone = retyped.keys.map { |source| Calcite.from_source(source).definitions.to_s }
+retyped.keys.zip(alone).each do |source, lean|
+  neighbours.each do |extra|
+    together = Calcite.from_source("#{source}\n\n#{extra}").definitions.to_s
+    check(together.include?(lean[/def «f».*?:=\n.*?\n/m]), "#{source} next to #{extra}\n#{together}")
+    # Not a second entry point: --compare and calcite-core build with Calcite.new, so they must agree.
+    input = Calcite::Front.load("#{source}\n\n#{extra}")
+    check(Calcite.new(input).definitions == together, "Calcite.new differs for #{source}")
+  end
+end
+puts "#{retyped.size} retyped locals typed by their new value and unchanged by neighbours"
 
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|

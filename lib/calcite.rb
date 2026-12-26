@@ -35,8 +35,7 @@ class Calcite
   DECREASING = "all_goals (first | omega | (simp at *; omega) | (simp_all; omega))".freeze
   Function = Data.define(:name, :env, :type, :body, :termination)
 
-  def initialize(input, keep_strings: false)
-    @keep_strings = keep_strings
+  def initialize(input)
     @functions = {}
     @helpers = Hash.new { |h, k| h[k] = [] }
     @loops = Hash.new(0)
@@ -318,8 +317,11 @@ class Calcite
   end
 
   def write_value(n, env)
-    keep = @keep_strings && env[n.name] == STRINGS && n.value.is_a?(Ast::ArrayNode) && n.value.elements.empty?
-    value, type = expression(n.value, env, want: keep ? STRINGS : nil)
+    # Not a typed `[]`: its element type would depend on later uses, which changes inferred signatures.
+    if env[n.name] == STRINGS && n.value.is_a?(Ast::ArrayNode) && n.value.elements.empty?
+      fail_at(n, "cannot assign [] to a string array; return it or compare with it instead")
+    end
+    value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
     fail_at(n, "expected `a, b = xs.partition { ... }`") if type == PARTITION
     return [value, type] unless n.is_a?(Ast::LocalVariableOperatorWriteNode)
