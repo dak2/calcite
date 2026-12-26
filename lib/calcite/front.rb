@@ -97,5 +97,17 @@ class Calcite
     def self.load(source, rbs: nil) = Ast.decode_input(JSON.parse(JSON.generate(input(source, rbs), max_nesting: false), max_nesting: false))
   end
 
-  def self.from_source(source, rbs: nil) = new(Front.load(source, rbs: rbs))
+  # Not one fixed rule for `x = []` on a string array local: keep its old type only if the plain typing fails.
+  def self.from_source(source, rbs: nil)
+    input = Front.load(source, rbs: rbs)
+    begin
+      new(input)
+    rescue Error => e
+      begin
+        new(input, keep_strings: true)
+      rescue Error
+        raise e
+      end
+    end
+  end
 end

@@ -84,6 +84,20 @@ empty_array_cases.each do |body|
 end
 puts "#{empty_array_cases.size} empty array cases accepted"
 
+# Not a preference for the old type: a new value or later use decides the local's type.
+retyped = {
+  "#: (Array[String]) -> Integer\ndef f(ws); ws = [1]; ws.sum; end" => "(let v_ws := ([(1 : Int)] : List Int);",
+  "#: (Array[String]) -> Integer\ndef f(ws); ws = []; ws.sum; end" => "(let v_ws := ([] : List Int);",
+  "#: (Array[String]) -> Array[Integer]\ndef f(ws); ws = []; ws; end" => ": List Int :=",
+  "#: (Array[String]) -> Array[String]\ndef f(ws); ws = []; ws; end" => "(let v_ws := ([] : List String); v_ws)",
+  "def f(n); x = [\"a\"]; x = [n]; x; end" => "(v_n : Int) : List Int :="
+}
+retyped.each do |source, expected|
+  lean = Calcite.from_source(source).definitions.to_s
+  check(lean.include?(expected), "#{source}\n#{lean}")
+end
+puts "#{retyped.size} retyped locals typed by their new value"
+
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|
   Calcite.from_source(source, rbs: rbs).definitions
@@ -184,7 +198,7 @@ Dir.mktmpdir do |dir|
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product,
                 excluding: lists.product(lists), excluding_zero: lists.product, extended_without: lists.product, without_extended: lists.product, minus_item: lists.product(ints),
-                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, dot: lists.product(lists), pairwise_sums: lists.product(lists), dominates?: lists.product(lists), gap: lists.product(lists), products: lists.product(lists), agreements: lists.product(lists), mirrored: lists.product, doubled_items: lists.product, products_with_all: lists.product, zipped_count: lists.product(lists), spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
+                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, dot: lists.product(lists), pairwise_sums: lists.product(lists), dominates?: lists.product(lists), gap: lists.product(lists), products: lists.product(lists), agreements: lists.product(lists), triangle: (-3..8).to_a.product, repeated_steps: (-3..8).to_a.product, square_sum: (-3..12).to_a.product, instalments: (-3..12).to_a.product((-3..12).to_a), even_steps: (-3..12).to_a.product, total_between: (-3..12).to_a.product((-3..12).to_a), below: (-3..12).to_a.product, even_count: (-3..12).to_a.product((-3..12).to_a), mirrored: lists.product, doubled_items: lists.product, products_with_all: lists.product, zipped_count: lists.product(lists), spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
                 element_or: lists.product((-5..5).to_a, ints) }
             when "division"
               numbers = (ints + (-7..7).to_a).uniq.product
