@@ -96,3 +96,22 @@ end
 def rises(xs)
   xs.each_cons(2).count { |a, b| b > a }
 end
+
+#: (Array[Integer]) -> Integer
+def spread(xs)
+  gains, losses = xs.partition { |x| x >= 0 }
+  gains.sum - losses.sum
+end
+
+#: (Array[Integer], Integer) -> [Integer, Integer]
+def split_counts(xs, limit)
+  small, large = xs.partition { |x| x < limit }
+  [small.size, large.size]
+end
+
+#: (Array[Integer]) -> Integer
+def kept_total(xs)
+  xs, rest = xs.partition { |x| x > 0 }
+  xs, small = xs.partition { |x| x > 5 }
+  xs.sum + small.size - rest.size
+end

@@ -42,3 +42,22 @@ theorem differences_example : differences [1, 4, 9, 16] = [3, 5, 7] := by decide
 theorem differences_short : differences [7] = [] := by decide
 
 theorem ascending_example : ascending? [1, 2, 2, 5] = true := by decide
+
+theorem spread_example : spread [3, -1, 4, -5] = 13 := by decide
+
+theorem split_counts_example : split_counts [1, 5, 2, 9] 3 = (2, 2) := by decide
+
+theorem partition_lengths (xs : List Int) (limit : Int) :
+    (List.filter (fun x => decide (x < limit)) xs).length + (List.filter (fun x => !decide (x < limit)) xs).length = xs.length := by
+  induction xs with
+  | nil => simp
+  | cons x t ih =>
+    by_cases h : x < limit <;> simp [List.filter, h] <;> omega
+
+theorem split_counts_total (xs : List Int) (limit : Int) :
+    (split_counts xs limit).1 + (split_counts xs limit).2 = Int.ofNat xs.length := by
+  simp [split_counts]
+  have := partition_lengths xs limit
+  omega
+
+theorem kept_total_example : kept_total [7, 3, -1, 9, 0] = 15 := by decide

@@ -53,7 +53,7 @@ class Calcite
     end
 
     def equal_types(node, a, b)
-      return constrain(node, [a, b], TYPES.values.map { |t| [t, t] }) if @constraints
+      return constrain(node, [a, b], EQUATABLE.map { |t| [t, t] }) if @constraints
       fail_at(node, "expected #{a}, got #{b}") unless a == b
     end
 

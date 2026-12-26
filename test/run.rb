@@ -25,6 +25,24 @@ RUBY
 check(inferred.include?("«add» (v_x : Int) (v_y : Int) : Int"), inferred)
 check(inferred.include?("«greet» (v_person : String) : String"), inferred)
 
+# An annotated method that joins two partitions or two tables beside an inferred one.
+mixed = Calcite.from_source(<<~RUBY).definitions
+  #: (Array[Integer]) -> Integer
+  def split(xs)
+    a, b = xs.empty? ? xs.partition { |x| x > 0 } : xs.partition { |x| x < 0 }
+    a.sum
+  end
+  #: (Integer) -> Integer
+  def pick(n)
+    t = n > 0 ? {1 => 5} : {1 => 7}
+    t.fetch(1, 0)
+  end
+  def bump(n)
+    n + 1
+  end
+RUBY
+check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
+
 invalid = INVALID_INPUTS
 invalid.each do |source, rbs|
   Calcite.from_source(source, rbs: rbs).definitions
@@ -116,7 +134,7 @@ Dir.mktmpdir do |dir|
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product,
                 excluding: lists.product(lists), excluding_zero: lists.product, extended_without: lists.product, without_extended: lists.product, minus_item: lists.product(ints),
-                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, weighted: lists.product, numbered_total: lists.product,
+                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
                 element_or: lists.product((-5..5).to_a, ints) }
             when "division"
               numbers = (ints + (-7..7).to_a).uniq.product
