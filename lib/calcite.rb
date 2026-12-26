@@ -192,6 +192,13 @@ class Calcite
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
   end
 
+  def helper_mark = [@helpers[@current].size, @loops[@current]]
+
+  def reset_helpers(mark)
+    @helpers[@current].slice!(mark.first..)
+    @loops[@current] = mark.last
+  end
+
   # A recursive call needs its result type before the body is known. Try each
   # type and keep the only one the body agrees with.
   def recursive_body(n, env, result)
@@ -202,11 +209,16 @@ class Calcite
                    @constraints ? [DOMAIN.dup] : DOMAIN
                  end
     found = candidates.filter_map do |type|
+      mark = helper_mark
       @self_function = Function.new(n.name, env, type, nil, nil)
       code, actual = sequence(n.body.body, env)
       [coerce(n, [code, actual], type), type]
     rescue Error
       raise if candidates.one?
+
+      # Not the failed candidate's helpers: nothing calls them.
+      reset_helpers(mark)
+      nil
     end
     fail_at(n, "ambiguous result type for recursive #{n.name}. Supply a signature") unless found.one?
     found.first
@@ -588,14 +600,12 @@ class Calcite
         end
         [yes, no]
       end
-      helpers = @helpers[@current].size
-      loops = @loops[@current]
+      mark = helper_mark
       yes, other = both.call(want)
       # Not a text match: a string array in one branch is the hint for `[]` in the other.
       if want.nil? && [yes.last, other.last].include?(STRINGS) && [yes.last, other.last].include?("List Int")
         # Not both attempts: the first one's loop helpers would be left behind unused.
-        @helpers[@current].slice!(helpers..)
-        @loops[@current] = loops
+        reset_helpers(mark)
         yes, other = both.call(STRINGS)
       end
       branch(n, yes, other, env)

@@ -128,6 +128,15 @@ check(lean.include?("def «f__loop1»") && !lean.include?("f__loop2") && lean[/d
   end
   check(error&.start_with?(message), "#{source}\n=> #{error.inspect}")
 end
+# Not the failed result candidates' helpers: a recursive method without a signature tries each type.
+recursive_loops = [
+  "def f(n)\n  if n <= 0\n    i = 0\n    while i < 2\n      i += 1\n    end\n    i\n  else\n    f(n - 1) + 1\n  end\nend",
+  "def f(n)\n  if n > 0\n    f(n - 1) + 1\n  else\n    i = 0\n    while i < 2\n      i += 1\n    end\n    i\n  end\nend"
+]
+recursive_loops.each do |source|
+  lean = Calcite.from_source(source).definitions
+  check(lean.scan(/^def «/) == ["def «", "def «"] && lean.include?("def «f__loop1»") && lean[/def «f» .*/m].include?("f__loop1"), lean)
+end
 puts "branch loop helper and error positions checked"
 
 invalid = INVALID_INPUTS
