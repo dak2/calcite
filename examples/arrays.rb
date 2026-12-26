@@ -93,3 +93,10 @@ def split_counts(xs, limit)
   small, large = xs.partition { |x| x < limit }
   [small.size, large.size]
 end
+
+#: (Array[Integer]) -> Integer
+def kept_total(xs)
+  xs, rest = xs.partition { |x| x > 0 }
+  xs, small = xs.partition { |x| x > 5 }
+  xs.sum + small.size - rest.size
+end

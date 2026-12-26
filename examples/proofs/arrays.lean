@@ -53,3 +53,5 @@ theorem split_counts_total (xs : List Int) (limit : Int) :
   simp [split_counts]
   have := partition_lengths xs limit
   omega
+
+theorem kept_total_example : kept_total [7, 3, -1, 9, 0] = 15 := by decide

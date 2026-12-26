@@ -16,7 +16,7 @@ class Calcite
   PAIR = "Int × Int".freeze
   # Not in DOMAIN: inference never guesses it. A signature, or a map block that builds pairs, says so.
   PAIRS = "List (Int × Int)".freeze
-  # Not a local or a result: only `a, b = xs.partition { ... }` consumes it.
+  # Not a stored value: a local or result is rejected, so it is only consumed or compared in place.
   PARTITION = "List Int × List Int".freeze
   NIL = "Nil".freeze
   NULLABLE = [OPTION, NIL].freeze
@@ -942,13 +942,13 @@ class Calcite
     ["(decide (#{lo} <= #{left}) && decide (#{left} <= #{hi}))", "Bool"]
   end
 
-  # Not List.min?: Lydite's pinned fixtures cover only a head-seeded foldl.
   # Not List.partition: Lydite's pinned fixtures cover filter. The list is bound once.
   def partition_term(list, param, body)
     test = "(fun (#{param} : Int) => #{body})"
     "(let list := #{list}; (List.filter #{test} list, List.filter (fun (#{param} : Int) => !(#{body})) list))"
   end
 
+  # Not List.min?: Lydite's pinned fixtures cover only a head-seeded foldl.
   # Not v_ names for the fold binders: the key may read a user local with that name.
   # Not <= or >=: a tie must keep the earlier element, as Ruby does.
   def extreme_by(n, list, param, body)
