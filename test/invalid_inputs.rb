@@ -219,6 +219,8 @@ INVALID_INPUTS = [
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.zip(ys).sum { |a, b| a * b }; end",
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size >= ys.size ? xs.zip(ys).sum { |a, b| a * b } : 0; end",
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size == ys.size ? xs.zip(ys).size : 0; end",
+  "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys)\n  return 0 if xs.size != ys.size\n  xs = xs + [1]\n  xs.zip(ys).sum { |a, b| a * b }\nend",
+  "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size == ys.size ? xs.map { |ys| ys }.zip(ys).sum { |a, b| a * b } : 0; end",
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size == ys.size ? xs.zip(ys, ys).sum { |a, b| a * b } : 0; end",
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size == ys.size ? xs.zip([1]).sum { |a, b| a * b } : 0; end",
   "#: (Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys); xs.size == ys.size ? xs.zip(ys) { |a, b| a }.size : 0; end",
