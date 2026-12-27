@@ -250,6 +250,11 @@ end
 rescue Calcite::Error => e
   check(e.message.start_with?(position), e.message)
 end
+# Not the whole receiver: a guarded first, last or [0] inside `(...).first.nil?` is still proved.
+["([ys[0]] + ws).first.nil?", "(ws + [ys.first]).last.nil?"].each do |expr|
+  source = "#: (Array[Integer], Array[Integer]) -> bool\ndef f(ws, ys)\n  if !ys.empty?\n    #{expr}\n  else\n    false\n  end\nend"
+  check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+end
 # Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
 [["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
   names = params.split(", ").map { "Array[String]" }.join(", ")

@@ -1165,6 +1165,14 @@ class Calcite
     [term, INTS]
   end
 
+  def with_option_end(node)
+    saved = @option_end
+    @option_end = node
+    yield
+  ensure
+    @option_end = saved
+  end
+
   def proved_nonempty?(list)
     return false if @option_end
     # sort, uniq, and reverse keep a list nonempty. A sort block is checked when the call compiles.
@@ -1328,13 +1336,15 @@ class Calcite
     left, type = if nil_test
                    read_local(n.receiver, env, narrow: false)
                  else
+                   # Not the whole subtree: only the first/last call itself skips the guard proof.
                    saved = @option_end
                    begin
-                     @option_end = true if option_end
-                     expression(n.receiver, env)
+                     @option_end = nil
+                     compiled = option_end ? with_option_end(n.receiver) { expression(n.receiver, env) } : expression(n.receiver, env)
                    ensure
                      @option_end = saved
                    end
+                   compiled
                  end
     return infer_operation(n, type, args, env) if @constraints
     return pair_element(n, left, args) if type == PAIR && n.name == :[]
