@@ -533,8 +533,11 @@ class Calcite
         items = n.elements.map { |item| expect(item, env, STRING) }
         return [list_literal(items, STRINGS), STRINGS]
       end
-      items = n.elements.map { |item| expect(item, env, INT) }
-      [list_literal(items, INTS), INTS]
+      # Not the first element alone: any String element makes the array strings, so each is typed once, then coerced.
+      parts = n.elements.map { |item| [item, *expression(item, env)] }
+      kind = parts.any? { |_, _, type| type == STRING } ? STRINGS : INTS
+      items = parts.map { |item, code, type| coerce(item, [code, type], ELEMENTS.fetch(kind)) }
+      [list_literal(items, kind), kind]
     when Ast::IntegerNode then ["(#{n.value} : Int)", INT]
     when Ast::NilNode then ["(none : Option Int)", NIL]
     when Ast::TrueNode then ["true", BOOL]

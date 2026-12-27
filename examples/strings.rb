@@ -322,6 +322,17 @@ def first_length(names)
   names.empty? ? 0 : names.first.size
 end
 
+#: (String, String) -> String
+def pair_joined(a, b)
+  names = [a, b]
+  names.join("+")
+end
+
+#: (String, Integer) -> Integer
+def mixed_size(s, n)
+  [s, n.to_s, "z"].size
+end
+
 #: (Array[Integer]) -> String
 def id_list(ids)
   ids.map { |id| id.to_s }.join(",")
