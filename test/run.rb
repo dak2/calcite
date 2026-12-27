@@ -111,6 +111,25 @@ solved.each do |source, expected|
   lean = Calcite.from_source(source).definitions.to_s
   check(lean.include?(expected), "#{source}\n#{lean}")
 end
+# Not decided early: a result or an element still open when its method is read is solved with the later methods.
+open_f = "def f(x)\n  [h(x)].join\nend"
+open_g = "def g\n  h(\"s\")\nend"
+open_h = "def h(a)\n  a\nend"
+open_m = "def f(xs, y)\n  xs.map { |i| h(y) }.join(\",\")\nend"
+[[open_f, open_g, open_h], [open_g, open_f, open_h], [open_h, open_f, open_g], [open_f, open_h, open_g]].each do |files|
+  lean = Calcite.from_source(files.join("\n\n")).definitions
+  check(lean.include?("«f» (v_x : String) : String"), lean)
+end
+[[open_m, open_g, open_h], [open_g, open_m, open_h], [open_h, open_m, open_g]].each do |files|
+  check(Calcite.from_source(files.join("\n\n")).definitions.include?("«f» (v_xs : List Int) (v_y : String) : String"), files.join)
+end
+# Not an integer first: a guarded read from a `[]` that a later assignment makes strings is a string.
+open_reads = [
+  "#: (Integer) -> String\ndef f(n)\n  ws = []\n  x = ws.empty? ? \"a\" : ws.first\n  ws = [\"b\"]\n  x\nend",
+  "#: (Integer) -> String\ndef f(n)\n  ws = []\n  y = n >= 0 && n < ws.size ? ws[n] : \"?\"\n  ws = [\"q\"]\n  y\nend",
+  "#: (Integer) -> String\ndef f(n)\n  ws = []\n  i = 0\n  x = \"\"\n  while i < n\n    x = ws.empty? ? \"a\" : ws.first\n    ws = [\"b\"]\n    i += 1\n  end\n  x\nend"
+]
+open_reads.each { |source| check(Calcite.from_source(source).definitions.include?("([] : List String)"), source) }
 # Not order-dependent: independent methods give the same result in either order.
 order = [
   "#: (Integer) -> bool\ndef f(n)\n  (n > 0 ? [] : [\"0\"]) == [n.to_s]\nend",

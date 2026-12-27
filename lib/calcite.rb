@@ -553,6 +553,10 @@ class Calcite
         coerced.call
         raise
       end
+      if @constraints && parts.none? { |_, _, type| type == STRING } && parts.any? { |_, _, type| type.is_a?(Array) }
+        return list_of_open(n, parts.map { |item, _, type| [item, type] })
+      end
+
       items = coerced.call
       [list_literal(items, kind), kind]
     when Ast::IntegerNode then ["(#{n.value} : Int)", INT]
@@ -774,6 +778,7 @@ class Calcite
     item = block.body.body.first
     code, type = forgetting([param.name]) { expression(item, env.merge(param.name => INT), want: expected) }
     type = resolved(type)
+    return list_of_open(n, [[item, type]]) if @constraints && %i[map collect].include?(n.name) && type.is_a?(Array)
     # Not an Int-only block: a String block result makes an array of strings, as `ids.map { |id| id.to_s }`.
     if %i[map collect].include?(n.name) && type == STRING
       return ["(#{list}.map (fun (#{local(param.name)} : Int) => #{code}))", STRINGS]
