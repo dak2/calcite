@@ -291,6 +291,11 @@ end
 rescue Calcite::Error => e
   check(e.message.start_with?(position), "#{source}: #{e.message}")
 end
+# Not a copy of the operand per use: chained guarded division and remainder stay linear in size.
+%w[/ %].each do |op|
+  source = "#: (Integer, Integer) -> Integer\ndef f(a, i)\n  if i > 0\n    a#{"#{op}i" * 16}\n  else\n    0\n  end\nend"
+  check(Calcite.from_source(source).definitions.bytesize < 5000, "chained #{op} doubles its text")
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
