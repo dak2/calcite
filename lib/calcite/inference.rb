@@ -271,11 +271,11 @@ class Calcite
                  if args.empty? && [PAIRS, STRINGS].include?(receiver)
                    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
                    receiver == PAIRS ? PAIR : STRING
-                 elsif args.empty? && proved_nonempty?(n.receiver) && open_list?(receiver)
+                 elsif args.empty? && proved_nonempty?(n.receiver) && !@option_end.equal?(n) && open_list?(receiver)
                    element_of(n, receiver)
                  elsif args.empty?
                    equal_types(n, receiver, INTS)
-                   proved_nonempty?(n.receiver) ? INT : OPTION
+                   proved_nonempty?(n.receiver) && !@option_end.equal?(n) ? INT : OPTION
                  else
                    # Not a new guess: an array of strings only when the receiver is already known to be one.
                    list = settled(receiver) == STRINGS ? STRINGS : INTS

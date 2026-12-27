@@ -288,6 +288,8 @@ begin
 rescue Calcite::Error => e
   check(e.message.include?("unsupported String operation nil?"), e.message)
 end
+# Not signature-only: an unannotated method keeps `xs.last.nil?` on the Option inside a guarded loop.
+Calcite.from_source("def d(ws)\n  i = 1\n  x = 0\n  r = ws.last.nil?\n  while i < 3 && !ws.empty?\n    r = ws.last.nil?\n    i += 1\n  end\n  x\nend")
 # Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
 [["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
   names = params.split(", ").map { "Array[String]" }.join(", ")
