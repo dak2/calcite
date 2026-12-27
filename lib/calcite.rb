@@ -754,7 +754,14 @@ class Calcite
     result = PAIR_OPTION if pairs && PAIR_FINDERS.include?(n.name)
     return pair_block(n, list, names, env, [op, expected, result]) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
-    body = forgetting([param.name]) { expect(block.body.body.first, env.merge(param.name => INT), expected) }
+    item = block.body.body.first
+    code, type = forgetting([param.name]) { expression(item, env.merge(param.name => INT), want: expected) }
+    # Not an Int-only block: a String block result makes an array of strings, as `ids.map { |id| id.to_s }`.
+    if %i[map collect].include?(n.name) && type == STRING
+      return ["(#{list}.map (fun (#{local(param.name)} : Int) => #{code}))", STRINGS]
+    end
+
+    body = coerce(item, [code, type], expected)
     # Not List.partition: reject is filter with the predicate negated.
     body = "(!#{body})" if n.name == :reject
     return [extreme_by(n, list, local(param.name), body), result] if %i[min_by max_by].include?(n.name)

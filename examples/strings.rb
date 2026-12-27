@@ -332,3 +332,28 @@ end
 def mixed_size(s, n)
   [s, n.to_s, "z"].size
 end
+
+#: (Array[Integer]) -> String
+def id_list(ids)
+  ids.map { |id| id.to_s }.join(",")
+end
+
+#: (Array[Integer]) -> Array[String]
+def labels(ids)
+  ids.collect { |id| "id-#{id}" }
+end
+
+#: (Array[Integer]) -> Array[String]
+def parity_names(ids)
+  ids.map { |id| id.even? ? "even" : "odd" }
+end
+
+#: (Integer) -> String
+def countdown_text(n)
+  (1..n).map { |i| i.to_s }.join("-")
+end
+
+#: (Array[Integer]) -> Integer
+def digit_count(ids)
+  ids.map { |id| id.to_s }.size
+end

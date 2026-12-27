@@ -78,3 +78,10 @@ theorem pair_joined_example : pair_joined "a" "b" = "a+b" := by decide
 
 theorem mixed_size_example (s : String) (n : Int) : mixed_size s n = 3 := by
   simp [mixed_size]
+
+theorem id_list_example : id_list [1, 2, 10] = "1,2,10" := by decide
+
+theorem labels_length (ids : List Int) : (labels ids).length = ids.length := by
+  simp [labels]
+
+theorem parity_names_example : parity_names [1, 2] = ["odd", "even"] := by decide
