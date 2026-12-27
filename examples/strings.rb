@@ -357,3 +357,15 @@ end
 def digit_count(ids)
   ids.map { |id| id.to_s }.size
 end
+
+#: (Array[String], String) -> Array[String]
+def appended(names, name)
+  names + [name]
+end
+
+#: (String, Integer) -> Array[String]
+def repeated(name, count)
+  names = []
+  count.times { names = names + [name] }
+  names
+end
