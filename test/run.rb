@@ -144,15 +144,10 @@ end
 ["def f(x); [x] + x.chars; end", "def f(x); [\"a\"] + [x]; end", "def f(x); x.chars + [x]; end"].each do |source|
   check(Calcite.from_source(source).definitions.include?("«f» (v_x : String) : List String"), source)
 end
-# Not order-dependent: a helper that a string block fixes to String is rejected beside an Int caller in every order.
-block_f = "def f(x)\n  [\"s\"].map { |i| h(x) }\nend"
-block_g = "def g\n  h(1)\nend"
-block_h = "def h(a)\n  a\nend"
-[block_f, block_g, block_h].permutation.each do |files|
-  Calcite.from_source(files.join("\n\n"))
-  raise "accepted #{files.join}"
-rescue Calcite::Error => e
-  check(e.message.include?("incompatible types"), e.message)
+# Not forced to String: a block result the body already made an Int stays an Int.
+[["def f(x)\n  [\"s\"].map { |i| x + 1 }\nend", "«f» (v_x : Int) : List Int"],
+ ["def f(x)\n  w = [x].map { |j| x }.map { |k| k.to_s }\n  w2 = [\"s\"].map { |i| x }\n  x\nend", "«f» (v_x : Int) : Int"]].each do |source, expected|
+  check(Calcite.from_source(source).definitions.include?(expected), source)
 end
 # Not the later error: a nil next to an open element is still the first error.
 ["def f; a = [nil, []]; :b; end", "def f(x); a = [nil, x]; :b; end"].each do |source|
