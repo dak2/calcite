@@ -272,11 +272,13 @@ end
 # Not a copy of the receiver per call: chained counts stay linear in size.
 chain = "#: (Array[String]) -> Array[String]\ndef f(a)\n  a#{".last(1)" * 18}\nend"
 check(Calcite.from_source(chain).definitions.bytesize < 5000, "chained last(1) doubles its text")
-begin
-  Calcite.from_source("#: (Array[String]) -> Array[String]\ndef f(a)\n  a.first(1, 2)\nend")
+int_chain = "#: (Array[Integer]) -> Array[Integer]\ndef f(a)\n  a#{".last(1)" * 18}\nend"
+check(Calcite.from_source(int_chain).definitions.bytesize < 5000, "chained integer last(1) doubles its text")
+%w[String Integer].product(%w[first last]).each do |element, name|
+  Calcite.from_source("#: (Array[#{element}]) -> Array[#{element}]\ndef f(a)\n  a.#{name}(1, 2)\nend")
   raise "accepted"
 rescue Calcite::Error => e
-  check(e.message.include?("first takes zero or one argument"), e.message)
+  check(e.message.include?("#{name} takes zero or one argument"), e.message)
 end
 # Not hidden by a later method: an open element before a nil reports the nil, whatever follows it.
 [["def f(x); [x,nil].size; end\ndef g; :b; end", "1:14:"],
