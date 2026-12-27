@@ -56,6 +56,14 @@ class Calcite
       type.one? ? type.first : type
     end
 
+    # Not only `[]`: an element or block result may be a variable that the constraints already fix.
+    def resolved(type)
+      return type unless @constraints && type.is_a?(Array)
+
+      propagate
+      type.one? ? type.first : type
+    end
+
     # One type variable per `[]`: an integer array unless a use says string array.
     def empty_list_var(n)
       key = empty_key(n)
@@ -125,7 +133,7 @@ class Calcite
     def infer_operation(n, receiver, args, env)
       receiver = settled(receiver) if %i[first last []].include?(n.name)
       # Not unified blindly: `[x.to_s]` beside a string array is a string array.
-      hint = STRINGS if receiver == STRINGS && %i[== !=].include?(n.name)
+      hint = STRINGS if settled(receiver) == STRINGS && %i[== !=].include?(n.name)
       arg_types = args.map { |arg| expression(arg, env, want: hint).last }
       operands = [receiver, *arg_types]
       result = case n.name

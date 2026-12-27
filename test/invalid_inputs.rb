@@ -184,6 +184,8 @@ INVALID_INPUTS = [
   "#: (String, Integer) -> Integer\ndef f(s, n); [s, n].size; end",
   "#: (String, Integer) -> Integer\ndef f(s, n); [n, s].size; end",
   "#: (String) -> Integer\ndef f(s); [s, nil].size; end",
+  "def f(n); [nil, :a].size; end",
+  "#: (Integer) -> Integer\ndef f(n); [n + \"x\"].size; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.sum; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.first.size; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.join(1).size; end",
