@@ -65,8 +65,10 @@ class Calcite
     end
 
     # Not an integer array yet: elements whose type is still open make a list variable, so a later use can pick strings.
-    def list_of_open(n, elements)
-      list = @empty_vars["of:#{empty_key(n)}"] ||= [INTS, STRINGS]
+    # Keyed by role and position: a literal and the `map` called on it start at the same place.
+    def list_of_open(key, elements, prefer_strings: false)
+      list = @empty_vars["of:#{key}"] ||= [INTS, STRINGS]
+      @preferred << list if prefer_strings
       elements.each { |item, type| constrain(item, [type, list], [[INT, INTS], [STRING, STRINGS]]) }
       ["", list]
     end
@@ -76,6 +78,7 @@ class Calcite
 
     def element_of(node, list)
       element = list.map { |t| ELEMENTS.fetch(t) }
+      @elements << element
       constrain(node, [list, element], list.map { |t| [t, ELEMENTS.fetch(t)] })
       element
     end
@@ -97,6 +100,8 @@ class Calcite
       @watchers = Hash.new { |h, k| h[k] = [] }.compare_by_identity
       @propagated = 0
       @defaultable = []
+      @preferred = []
+      @elements = []
       @pending.keys.each { |name| compile_method(name) }
       propagate
       # Not a list or string: a bare `a - b`, `a * b` or `a < b` has no evidence for either, so it stays an Int.
@@ -108,6 +113,9 @@ class Calcite
         break if defaulted.empty?
         propagate
       end
+      # Not before the loop above: a string is the usual block result only when nothing else decides it.
+      preferred = @preferred.select { |type| type.size > 1 && type.include?(STRINGS) && type.select! { |t| t == STRINGS } }
+      propagate unless preferred.empty?
       defaulted = @empty_vars.values.select { |type| type.size > 1 && type.select! { |t| t == INTS } }
       propagate unless defaulted.empty?
       @empty_types = @empty_vars.transform_values(&:first)
