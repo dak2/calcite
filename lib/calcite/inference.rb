@@ -260,6 +260,7 @@ class Calcite
                  elsif open_list?(receiver)
                    # A `[]` still open: its default decides, so either list type stays possible.
                    element = [INT, STRING]
+                   @elements << element
                    constrain(n, [*operands, element], [[INTS, INT, INT, INT], [STRINGS, INT, STRING, STRING]])
                    element
                  else
@@ -273,6 +274,7 @@ class Calcite
                  args.empty? ? equal_types(n, receiver, INTS) : constrain(n, operands, [[INTS, INT]])
                  INTS
                when :first, :last
+                 fail_at(n, "#{n.name} takes zero or one argument") if args.size > 1
                  if args.empty? && [PAIRS, STRINGS].include?(receiver)
                    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
                    receiver == PAIRS ? PAIR : STRING

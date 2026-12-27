@@ -279,6 +279,19 @@ begin
 rescue Calcite::Error => e
   check(e.message.include?("first takes zero or one argument"), e.message)
 end
+# Not forced to String early: an undecided fetch or first(n) result keeps main's signature.
+{ "def f(x); [\"a\"].map { |s| [].fetch(0, x) }.sum; end" => "(v_x : Int) : Int",
+  "def f(x); [\"a\"].map { |s| [].fetch(0, x) }; end" => "(v_x : Int) : List Int",
+  "def f(x); [x].fetch(0, x); end" => "(v_x : Int) : Int",
+  "def f(x); [].first(1).fetch(0, x); end" => "(v_x : Int) : Int" }.each do |source, signature|
+  check(Calcite.from_source(source).definitions.include?("«f» #{signature}"), source)
+end
+begin
+  Calcite.from_source("def f(x); [\"a\"].first(1, 2); end")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.include?("first takes zero or one argument"), e.message)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
