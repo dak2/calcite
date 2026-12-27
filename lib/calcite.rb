@@ -569,7 +569,8 @@ class Calcite
         coerced.call(true)
         raise
       end
-      if @constraints && parts.none? { |_, _, type| type == STRING } && parts.any? { |_, _, type| type.is_a?(Array) }
+      concrete = parts.reject { |_, _, type| type.is_a?(Array) }
+      if @constraints && concrete.none? { |_, _, type| type == STRING } && concrete.all? { |_, _, type| type == INT } && concrete.size < parts.size
         return list_of_open("literal:#{empty_key(n)}", parts.map { |item, _, type| [item, type] })
       end
 
@@ -999,8 +1000,8 @@ class Calcite
 
   # Not a guard: `fetch(i, default)` gives the default for any out-of-range index, and a negative index counts from the end.
   # Not a RangeError: an index outside signed 64-bit raises in Ruby, but this total definition returns a value.
-  def list_fetch(left, index, fallback)
-    ["(let list := #{left}; let wanted := #{index}; let fallback := #{fallback}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then fallback else List.getD list slot.toNat fallback)", INT]
+  def list_fetch(left, index, fallback, type = INT)
+    ["(let list := #{left}; let wanted := #{index}; let fallback := #{fallback}; let slot := if wanted < 0 then wanted + Int.ofNat (List.length list) else wanted; if slot < 0 then fallback else List.getD list slot.toNat fallback)", type]
   end
 
   # Not Ordering: Ruby's <=> is the Integer -1, 0 or 1.
@@ -1354,8 +1355,20 @@ class Calcite
       case n.name
       # Not an Option String: nil has no string type here, so a guard must prove the array nonempty.
       when :first, :last
-        fail_at(n, "#{n.name} with a count is not supported on an array of strings") unless args.empty?
-        return string_end(n, left)
+        return string_end(n, left) if args.empty?
+        # Not List.takeLast: Lydite's pinned fixtures cover take, drop and length.
+        if args.size == 1
+          count = list_count(args.first, env)
+          return ["(List.take #{count} #{left})", type] if n.name == :first
+          return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
+        end
+      when :fetch
+        if args.size == 2
+          index = args.first
+          value = literal_value(index)
+          fail_at(index, "expected an index within 64 bits") if value && (value >= 2**63 || value < -(2**63))
+          return list_fetch(left, expect(index, env, INT), expect(args[1], env, STRING), STRING)
+        end
       when :[] then return list_index(n, left, args.first, env, STRING) if args.size == 1
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
       when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
