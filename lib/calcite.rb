@@ -539,7 +539,10 @@ class Calcite
       coerced = lambda do
         kind = parts.any? { |_, _, type| type == STRING } ? STRINGS : INTS
         parts.map do |item, code, type|
-          fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}") unless type.is_a?(Array) || [INT, STRING].include?(type)
+          unless type.is_a?(Array) || [INT, STRING].include?(type)
+            # Not an immediate error while inferring: constraints report in the order they were made, as before.
+            @constraints ? constrain(item, [type], [[INT], [STRING]]) : fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}")
+          end
           coerce(item, [code, type], ELEMENTS.fetch(kind))
         end
       end

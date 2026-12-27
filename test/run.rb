@@ -207,12 +207,20 @@ begin
 rescue Calcite::Error => e
   check(e.message.start_with?("1:49:"), e.message)
 end
+# Not reported late: when inferring, the first clash in source order is still the error.
+[["def f(n); [1, n.to_s, nil].size; end", "1:12:"],
+ ["#: (Integer) -> Integer\ndef f(n); [1, n.to_s, nil].size; end\ndef g(n); n + 1; end", "2:12:"]].each do |source, position|
+  Calcite.from_source(source)
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.start_with?(position), e.message)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
-  Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
+  Calcite.from_source("#: (Integer) -> Integer\ndef f(n)\n  [nil, :a].size\nend")
   raise "accepted"
 rescue Calcite::Error => e
-  check(e.message.start_with?("2:4: expected Int, got Nil"), e.message)
+  check(e.message.start_with?("3:4: expected Int, got Nil"), e.message)
 end
 puts "branch loop helper and error positions checked"
 
