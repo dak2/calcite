@@ -242,6 +242,14 @@ begin
 rescue Calcite::Error => e
   check(e.message.start_with?("1:49:"), e.message)
 end
+# Not skipped: a narrowed variable requeues the constraints that share it, and a failure rolls back its narrowing.
+check(Calcite.from_source("def f(x)=[0,x]+[\"\"].map{|i|x}").definitions.include?("«f» (v_x : Int) : List Int"), "requeue")
+begin
+  Calcite.from_source("def f(x)=[0+x,x+\"\"]")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("1:15:"), e.message)
+end
 # Not a pass over every constraint per use: inference time grows linearly with the number of open literals.
 many = (0...1600).map { |i| "def f#{i}(x)\n  ws = [x]\n  ws.empty? ? x : ws.first\nend" }.join("\n\n")
 started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
