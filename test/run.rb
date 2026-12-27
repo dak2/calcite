@@ -290,6 +290,13 @@ rescue Calcite::Error => e
 end
 # Not signature-only: an unannotated method keeps `xs.last.nil?` on the Option inside a guarded loop.
 Calcite.from_source("def d(ws)\n  i = 1\n  x = 0\n  r = ws.last.nil?\n  while i < 3 && !ws.empty?\n    r = ws.last.nil?\n    i += 1\n  end\n  x\nend")
+# Not narrowed by the loop test: conditional and nullable-local receivers of nil? keep their Option.
+["(i == 0 ? ws.first : ws.last).nil?", "(case i when 0 then ws.first else ws.last end).nil?"].each do |expr|
+  source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  i = 0\n  x = true\n  while i >= 0 && i < ws.size\n    x = #{expr}\n    i += 1\n  end\n  x\nend"
+  check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+end
+source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  x = ws.first\n  i = 0\n  b = true\n  while i < 2 && !x.nil?\n    b = (x).nil?\n    i += 1\n  end\n  b\nend"
+check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
 # Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
 [["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
   names = params.split(", ").map { "Array[String]" }.join(", ")

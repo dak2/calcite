@@ -148,11 +148,12 @@ class Calcite
     fail_at(n, "duplicate argument") if env.size != args.size
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
-    previous = [@current, @self_function, @facts, @result_want]
+    previous = [@current, @self_function, @facts, @result_want, @loop_held]
     @result_want = [PAIR, PAIR_OPTION, STRINGS].include?(result) ? result : nil
     @current = n.name
     # Not the caller's guards: the callee's locals are unrelated names.
     @facts = Set.new
+    @loop_held = nil
     if calls.empty?
       code, actual = sequence(n.body.body, env)
       fail_at(n, "expected a typed result, not nil") if actual == NIL && !result
@@ -163,7 +164,7 @@ class Calcite
     else
       code, result = recursive_body(n, env, result)
     end
-    @current, @self_function, @facts, @result_want = previous
+    @current, @self_function, @facts, @result_want, @loop_held = previous
     measure = termination(n, env, calls) if !calls.empty? && !@constraints
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
   end
@@ -343,11 +344,14 @@ class Calcite
       end
       # Not the whole body: the test held at the start, so a statement may rely on it until one of its locals is assigned.
       saved = @facts
+      saved_held = @loop_held
       @facts = saved | Set.new(holds.reject { |_, *locals| locals.intersect?(done) })
+      @loop_held = (@loop_held || Set.new) | (@facts - saved)
       begin
         value, type = write_value(s, env)
       ensure
         @facts = saved
+        @loop_held = saved_held
       end
       done << s.name
       value = coerce(s, [value, type], env[s.name])
@@ -951,14 +955,15 @@ class Calcite
   # Not a guard error: Ruby's nil maps to none. Not getD alone: it would hide the nil.
   def list_end(n, left)
     first = n.name == :first
-    return ["(#{first ? "List.head?" : "List.getLast?"} #{left})", OPTION] unless proved_nonempty?(n.receiver) && !@option_end.equal?(n)
+    return ["(#{first ? "List.head?" : "List.getLast?"} #{left})", OPTION] unless proved_nonempty?(n.receiver, option: true)
     ["(#{first ? "List.headD" : "List.getLastD"} #{left} 0)", INT]
   end
 
   # Not narrowed at the nil? receiver: the test needs the Option itself.
+  # Not a loop test for nullable locals: it would turn their Option into an Int where main keeps the Option.
   def read_local(n, env, narrow: true)
     type = env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }
-    return [local(n.name), type] unless narrow && [OPTION, PAIR_OPTION].include?(type) && @facts.include?([:nonnull, n.name])
+    return [local(n.name), type] unless narrow && [OPTION, PAIR_OPTION].include?(type) && @facts.include?([:nonnull, n.name]) && !@loop_held&.include?([:nonnull, n.name])
     return ["(Option.getD #{local(n.name)} (0, 0))", PAIR] if type == PAIR_OPTION
     ["(Option.getD #{local(n.name)} 0)", INT]
   end
@@ -1167,30 +1172,17 @@ class Calcite
     [term, INTS]
   end
 
-  # Not helpers or other types: only a built-in first/last on a receiver, even in parentheses.
-  def option_end_call(node)
-    node = node.body.body.first while node.is_a?(Ast::ParenthesesNode) && node.body.is_a?(Ast::StatementsNode) && node.body.body.one?
-    return unless node.is_a?(Ast::CallNode) && %i[first last].include?(node.name) && node.receiver
-    node if (node.arguments&.arguments || []).empty?
-  end
-
-  def with_option_end(node)
-    saved = @option_end
-    @option_end = node
-    yield
-  ensure
-    @option_end = saved
-  end
-
-  def proved_nonempty?(list)
+  # Not a loop test for first/last: it would turn their Option into an Int where main keeps the Option.
+  def proved_nonempty?(list, option: false)
+    facts = option && @loop_held ? @facts - @loop_held : @facts
     # sort, uniq, and reverse keep a list nonempty. A sort block is checked when the call compiles.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments &&
        (!list.block || list.name == :sort)
-      return proved_nonempty?(list.receiver)
+      return proved_nonempty?(list.receiver, option: option)
     end
     list.is_a?(Ast::LocalVariableReadNode) &&
-      (@facts.include?([:nonempty, list.name]) ||
-       @facts.any? { |kind, i, owner| kind == :below && owner == list.name && @facts.include?([:nonnegative, i]) })
+      (facts.include?([:nonempty, list.name]) ||
+       facts.any? { |kind, i, owner| kind == :below && owner == list.name && facts.include?([:nonnegative, i]) })
   end
 
   def division(n, left, divisor, env)
@@ -1219,10 +1211,14 @@ class Calcite
   # assignment to a name forgets every fact that mentions it.
   def assuming(condition, truth)
     saved = @facts
-    @facts = saved | facts_of(condition, truth)
+    saved_held = @loop_held
+    gained = facts_of(condition, truth)
+    @facts = saved | gained
+    @loop_held = saved_held - gained if saved_held
     yield
   ensure
     @facts = saved
+    @loop_held = saved_held
   end
 
   def forgetting(names)
@@ -1339,21 +1335,7 @@ class Calcite
     return hash_lookup(n, args, env) if n.receiver.is_a?(Ast::HashNode) || table_local?(n.receiver, env)
     split_separator(n, args) if n.name == :split
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
-    # Not narrowed to Int by a guard: `xs.first.nil?` asks about the Option itself, as `x.nil?` does for a local.
-    option_end = n.name == :nil? && option_end_call(n.receiver)
-    left, type = if nil_test
-                   read_local(n.receiver, env, narrow: false)
-                 else
-                   # Not the whole subtree: only the first/last call itself skips the guard proof.
-                   saved = @option_end
-                   begin
-                     @option_end = nil
-                     compiled = option_end ? with_option_end(option_end) { expression(n.receiver, env) } : expression(n.receiver, env)
-                   ensure
-                     @option_end = saved
-                   end
-                   compiled
-                 end
+    left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
     return pair_element(n, left, args) if type == PAIR && n.name == :[]
     if type == STRING
