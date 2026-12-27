@@ -207,6 +207,11 @@ begin
 rescue Calcite::Error => e
   check(e.message.start_with?("1:49:"), e.message)
 end
+# Not a pass over every constraint per use: inference time grows linearly with the number of open literals.
+many = (0...1600).map { |i| "def f#{i}(x)\n  ws = [x]\n  ws.empty? ? x : ws.first\nend" }.join("\n\n")
+started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+Calcite.from_source(many).definitions
+check(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 8, "inference is quadratic again")
 # Not reported late: when inferring, the first clash in source order is still the error.
 [["def f(n); [1, n.to_s, nil].size; end", "1:12:"],
  ["#: (Integer) -> Integer\ndef f(n); [1, n.to_s, nil].size; end\ndef g(n); n + 1; end", "2:12:"]].each do |source, position|

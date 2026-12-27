@@ -52,7 +52,7 @@ class Calcite
     def settled(type)
       return type unless @constraints && type.is_a?(Array) && type.include?(STRINGS)
 
-      propagate
+      propagate_new
       type.one? ? type.first : type
     end
 
@@ -60,7 +60,7 @@ class Calcite
     def resolved(type)
       return type unless @constraints && type.is_a?(Array)
 
-      propagate
+      propagate_new
       type.one? ? type.first : type
     end
 
@@ -94,6 +94,8 @@ class Calcite
     def infer_types
       pending = @pending.dup
       @constraints = []
+      @watchers = Hash.new { |h, k| h[k] = [] }.compare_by_identity
+      @propagated = 0
       @defaultable = []
       @pending.keys.each { |name| compile_method(name) }
       propagate
@@ -138,7 +140,46 @@ class Calcite
     end
 
     def constrain(node, types, choices)
-      @constraints << [node, types.map { |t| Array(t) }, choices.dup]
+      vars = types.map { |t| Array(t) }
+      vars.each { |var| @watchers[var] << @constraints.size if var.size > 1 }
+      @constraints << [node, vars, choices.dup]
+    end
+
+    # Not a full pass per call: only the constraints added since, and those that share a narrowed variable.
+    # Narrowing is monotone, so the result equals the full pass; a failure is undone and rerun there for its error.
+    def propagate_new
+      undo = []
+      queue = (@propagated...@constraints.size).to_a
+      queued = queue.to_h { |i| [i, true] }
+      until queue.empty?
+        i = queue.pop
+        queued.delete(i)
+        _, vars, choices = @constraints[i]
+        rows = choices.select { |row| vars.each_index.all? { |k| vars[k].include?(row[k]) } }
+        if rows.size != choices.size
+          undo << [choices, choices.dup]
+          choices.replace(rows)
+        end
+        if rows.empty?
+          undo.reverse_each { |list, old| list.replace(old) }
+          return propagate
+        end
+        vars.each_with_index do |var, k|
+          allowed = rows.map { |row| row[k] }
+          kept = var.select { |t| allowed.include?(t) }
+          next if kept.size == var.size
+
+          undo << [var, var.dup]
+          var.replace(kept)
+          @watchers[var].each do |j|
+            next if queued[j]
+
+            queued[j] = true
+            queue << j
+          end
+        end
+      end
+      @propagated = @constraints.size
     end
 
     def equal_types(node, a, b)
