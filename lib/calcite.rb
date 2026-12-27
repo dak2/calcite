@@ -335,11 +335,21 @@ class Calcite
     updates = {}
     # Not mutual recursion: the helper would need the host, which comes after it.
     fail_at(n, "unsupported recursive call inside a loop") unless self_calls(n, @current).empty?
+    holds = facts_of(n.predicate, true)
+    done = []
     steps = stmts.map do |s|
       unless (s.is_a?(Ast::LocalVariableWriteNode) || s.is_a?(Ast::LocalVariableOperatorWriteNode)) && env.key?(s.name)
         fail_at(s, "expected an assignment to an existing local")
       end
-      value, type = write_value(s, env)
+      # Not the whole body: the test held at the start, so a statement may rely on it until one of its locals is assigned.
+      saved = @facts
+      @facts = saved | Set.new(holds.reject { |_, *locals| locals.intersect?(done) })
+      begin
+        value, type = write_value(s, env)
+      ensure
+        @facts = saved
+      end
+      done << s.name
       value = coerce(s, [value, type], env[s.name])
       (updates[s.name] ||= []) << s
       "let #{local(s.name)} := #{value};"

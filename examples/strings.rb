@@ -369,3 +369,14 @@ def repeated(name, count)
   count.times { names = names + [name] }
   names
 end
+
+#: (Array[String]) -> String
+def concatenated(names)
+  i = 0
+  text = ""
+  while i >= 0 && i < names.size
+    text = text + names[i]
+    i += 1
+  end
+  text
+end
