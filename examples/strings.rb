@@ -379,6 +379,7 @@ def concatenated(names)
     i += 1
   end
   text
+end
 
 #: (Array[String], Integer) -> String
 def name_or_unknown(names, i)
