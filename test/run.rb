@@ -269,6 +269,17 @@ check(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 8, "inference 
 rescue Calcite::Error => e
   check(e.message.start_with?(position), e.message)
 end
+# Not a copy of the receiver per call: chained counts stay linear in size.
+chain = "#: (Array[String]) -> Array[String]\ndef f(a)\n  a#{".last(1)" * 18}\nend"
+check(Calcite.from_source(chain).definitions.bytesize < 5000, "chained last(1) doubles its text")
+int_chain = "#: (Array[Integer]) -> Array[Integer]\ndef f(a)\n  a#{".last(1)" * 18}\nend"
+check(Calcite.from_source(int_chain).definitions.bytesize < 5000, "chained integer last(1) doubles its text")
+%w[String Integer].product(%w[first last]).each do |element, name|
+  Calcite.from_source("#: (Array[#{element}]) -> Array[#{element}]\ndef f(a)\n  a.#{name}(1, 2)\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.include?("#{name} takes zero or one argument"), e.message)
+end
 # Not hidden by a later method: an open element before a nil reports the nil, whatever follows it.
 [["def f(x); [x,nil].size; end\ndef g; :b; end", "1:14:"],
  ["def f(x); [x,nil].map{|i|:b}; end", "1:14:"],
