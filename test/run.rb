@@ -304,13 +304,20 @@ check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
 rescue Calcite::Error => e
   check(e.message.match?(/nonzero|nonnegative/), "#{expr}: #{e.message}")
 end
-# Not quadratic: many loop facts and many assignments stay fast.
-locals = (0...50).map { |k| "j#{k}" }
-guard = (["i >= 0", "i < ws.size"] + locals.map { |l| "#{l} >= 0" }).join(" && ")
-source = "#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n#{locals.map { |l| "  #{l} = 1\n" }.join}  while #{guard}\n#{(0...2000).map { |k| "    x = x + #{k}\n" }.join}    i += 1\n  end\n  x\nend"
-started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-Calcite.from_source(source)
-check(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 1.0, "loop facts compile quadratically")
+# Not quadratic: 50 more loop facts may not cost much more than the same loop with two. A ratio, not a clock, so a slow runner passes.
+loop_source = lambda do |extra|
+  locals = (0...extra).map { |k| "j#{k}" }
+  guard = (["i >= 0", "i < ws.size"] + locals.map { |l| "#{l} >= 0" }).join(" && ")
+  "#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n#{locals.map { |l| "  #{l} = 1\n" }.join}  while #{guard}\n#{(0...2000).map { |k| "    x = x + #{k}\n" }.join}    i += 1\n  end\n  x\nend"
+end
+timed = lambda do |source|
+  (0...3).map do
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    Calcite.from_source(source)
+    Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  end.min
+end
+check(timed.call(loop_source.call(50)) < 4 * timed.call(loop_source.call(0)), "loop facts compile quadratically")
 # Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
 [["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
   names = params.split(", ").map { "Array[String]" }.join(", ")
