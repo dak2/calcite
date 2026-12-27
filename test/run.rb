@@ -291,6 +291,13 @@ end
 rescue Calcite::Error => e
   check(e.message.start_with?(position), "#{source}: #{e.message}")
 end
+# Not a block copied per use: partition, min_by and max_by write their block once, so nesting cannot double it.
+{ "#: (Array[Integer]) -> Integer\ndef f(xs)\n  a, b = xs.partition { |x| x * 977 > 3 }\n  a.size\nend" => "partition",
+  "#: (Array[Integer]) -> Integer\ndef f(xs)\n  m = xs.min_by { |x| x * 977 }\n  m.nil? ? 0 : m\nend" => "min_by",
+  "#: (Array[Integer]) -> Integer\ndef f(xs)\n  m = xs.max_by { |x| x * 977 }\n  m.nil? ? 0 : m\nend" => "max_by",
+  "#: (Array[[Integer, Integer]]) -> Integer\ndef f(xs)\n  m = xs.min_by { |p, q| p * 977 + q }\n  m.nil? ? 0 : m[0]\nend" => "pair min_by" }.each do |source, name|
+  check(Calcite.from_source(source).definitions.scan("977").size == 1, "#{name} copies its block")
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
