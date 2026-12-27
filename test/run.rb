@@ -281,6 +281,7 @@ Dir.mktmpdir do |dir|
               pairs = texts.product(texts)
               stexts = texts + [",", ",,", "a,b", "a,,b,,", ",a", "a b", "aab", "aaab", "ababab", "xabaabx", "a--b---c", "--", "café é é", "e\u0301,x", "🔷,🔷", "\n,a\n", "aabaab", "abaab"]
               wlists = [[], [""], ["a"], ["a", "", "bc"], ["café", "e\u0301"], ["x", "x"], ["hi", "there"], ["🔷", "cab", ""]]
+              ilists = [[], [0], [1, 2], [-3, 10, 7], [12, 100]]
               { join_label: pairs, display_label: texts.product, matching_edge: pairs,
                 dashed: wlists.product, total_chars: wlists.product, shout: wlists.product, pick: wlists.product(ints),
                 glued: wlists.product, any_blank?: wlists.product, short_count: wlists.product,
@@ -288,7 +289,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,
