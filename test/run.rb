@@ -274,6 +274,20 @@ end
   source = "#: (Array[Integer], Array[Integer]) -> bool\ndef f(ws, ys)\n  if !ys.empty?\n    #{expr}\n  else\n    false\n  end\nend"
   check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
 end
+# Not leaked: a user helper named first/last, in either order, and non-integer arrays keep main's behaviour.
+helper = "def first; ys = [4]; ys.empty? ? nil : ys[0]; end"
+["def f; first().nil?; end\n#{helper}", "#{helper}\ndef f; first().nil?; end"].each do |source|
+  Calcite.from_source(source)
+rescue Calcite::Error => e
+  raise "rejected #{source}: #{e.message}"
+end
+check(Calcite.from_source("#: (Array[Integer]) -> bool\ndef f(ws)\n  i = 0\n  x = true\n  while i >= 0 && i < ws.size\n    x = (ws.last).nil?\n    i += 1\n  end\n  x\nend").definitions.include?("Option.isNone"), "parenthesized last.nil?")
+begin
+  Calcite.from_source("#: (Array[String]) -> bool\ndef f(ws)\n  ws.empty? ? true : ws.first.nil?\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.include?("unsupported String operation nil?"), e.message)
+end
 # Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
 [["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
   names = params.split(", ").map { "Array[String]" }.join(", ")

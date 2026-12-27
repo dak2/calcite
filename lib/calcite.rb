@@ -949,7 +949,7 @@ class Calcite
   # Not a guard error: Ruby's nil maps to none. Not getD alone: it would hide the nil.
   def list_end(n, left)
     first = n.name == :first
-    return ["(#{first ? "List.head?" : "List.getLast?"} #{left})", OPTION] unless proved_nonempty?(n.receiver)
+    return ["(#{first ? "List.head?" : "List.getLast?"} #{left})", OPTION] unless proved_nonempty?(n.receiver) && !@option_end.equal?(n)
     ["(#{first ? "List.headD" : "List.getLastD"} #{left} 0)", INT]
   end
 
@@ -1165,6 +1165,13 @@ class Calcite
     [term, INTS]
   end
 
+  # Not helpers or other types: only a built-in first/last on a receiver, even in parentheses.
+  def option_end_call(node)
+    node = node.body.body.first while node.is_a?(Ast::ParenthesesNode) && node.body.is_a?(Ast::StatementsNode) && node.body.body.one?
+    return unless node.is_a?(Ast::CallNode) && %i[first last].include?(node.name) && node.receiver
+    node if (node.arguments&.arguments || []).empty?
+  end
+
   def with_option_end(node)
     saved = @option_end
     @option_end = node
@@ -1174,7 +1181,6 @@ class Calcite
   end
 
   def proved_nonempty?(list)
-    return false if @option_end
     # sort, uniq, and reverse keep a list nonempty. A sort block is checked when the call compiles.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments &&
        (!list.block || list.name == :sort)
@@ -1332,7 +1338,7 @@ class Calcite
     split_separator(n, args) if n.name == :split
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     # Not narrowed to Int by a guard: `xs.first.nil?` asks about the Option itself, as `x.nil?` does for a local.
-    option_end = n.name == :nil? && n.receiver.is_a?(Ast::CallNode) && %i[first last].include?(n.receiver.name) && (n.receiver.arguments&.arguments || []).empty?
+    option_end = n.name == :nil? && option_end_call(n.receiver)
     left, type = if nil_test
                    read_local(n.receiver, env, narrow: false)
                  else
@@ -1340,7 +1346,7 @@ class Calcite
                    saved = @option_end
                    begin
                      @option_end = nil
-                     compiled = option_end ? with_option_end(n.receiver) { expression(n.receiver, env) } : expression(n.receiver, env)
+                     compiled = option_end ? with_option_end(option_end) { expression(n.receiver, env) } : expression(n.receiver, env)
                    ensure
                      @option_end = saved
                    end
