@@ -39,12 +39,23 @@ jobs:
           ruby-version: "4.0"
           bundler-cache: true
       # Not a floating branch: the revision the core is tested against.
+      # Not only the revision in the key: the build also depends on the runner and Ruby version.
+      - name: Cache Spinel
+        id: spinel-cache
+        uses: actions/cache@v4
+        with:
+          path: vendor/spinel
+          key: spinel-${{ runner.os }}-${{ runner.arch }}-ruby4.0-df6dca72ebf6c56af7b08d3d8b058d6678eb087e
+      # Not unbounded: a stalled download used to hold the job for 45 minutes.
       - name: Build Spinel
+        if: steps.spinel-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 15
         run: |
           git clone https://github.com/matz/spinel.git vendor/spinel
           cd vendor/spinel
           git checkout df6dca72ebf6c56af7b08d3d8b058d6678eb087e
           make deps
           make
-          echo "$PWD/bin" >> "$GITHUB_PATH"
+      - name: Add Spinel to PATH
+        run: echo "$PWD/vendor/spinel/bin" >> "$GITHUB_PATH"
       - run: ruby test/core.rb
