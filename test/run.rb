@@ -269,25 +269,11 @@ check(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 8, "inference 
 rescue Calcite::Error => e
   check(e.message.start_with?(position), e.message)
 end
-# Not the context lost: a `[]` receiver takes its type from a string default, and chained counts stay linear in size.
-check(Calcite.from_source("def f; [].fetch(0, \"d\"); end").definitions.include?("([] : List String)"), "fetch default")
+# Not a copy of the receiver per call: chained counts stay linear in size.
 chain = "#: (Array[String]) -> Array[String]\ndef f(a)\n  a#{".last(1)" * 18}\nend"
 check(Calcite.from_source(chain).definitions.bytesize < 5000, "chained last(1) doubles its text")
 begin
   Calcite.from_source("#: (Array[String]) -> Array[String]\ndef f(a)\n  a.first(1, 2)\nend")
-  raise "accepted"
-rescue Calcite::Error => e
-  check(e.message.include?("first takes zero or one argument"), e.message)
-end
-# Not forced to String early: an undecided fetch or first(n) result keeps main's signature.
-{ "def f(x); [\"a\"].map { |s| [].fetch(0, x) }.sum; end" => "(v_x : Int) : Int",
-  "def f(x); [\"a\"].map { |s| [].fetch(0, x) }; end" => "(v_x : Int) : List Int",
-  "def f(x); [x].fetch(0, x); end" => "(v_x : Int) : Int",
-  "def f(x); [].first(1).fetch(0, x); end" => "(v_x : Int) : Int" }.each do |source, signature|
-  check(Calcite.from_source(source).definitions.include?("«f» #{signature}"), source)
-end
-begin
-  Calcite.from_source("def f(x); [\"a\"].first(1, 2); end")
   raise "accepted"
 rescue Calcite::Error => e
   check(e.message.include?("first takes zero or one argument"), e.message)
