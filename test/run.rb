@@ -297,6 +297,20 @@ Calcite.from_source("def d(ws)\n  i = 1\n  x = 0\n  r = ws.last.nil?\n  while i 
 end
 source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  x = ws.first\n  i = 0\n  b = true\n  while i < 2 && !x.nil?\n    b = (x).nil?\n    i += 1\n  end\n  b\nend"
 check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+# Not more than bounds: a loop test proves reads in bounds, not divisors or counts, so output cannot multiply.
+["ws[i]#{"/i" * 19}", "ws.take(i).size", "ws.last(i).size"].each do |expr|
+  Calcite.from_source("#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n  while i >= 0 && i < ws.size\n    x = #{expr}\n    i += 1\n  end\n  x\nend")
+  raise "accepted #{expr}"
+rescue Calcite::Error => e
+  check(e.message.match?(/nonzero|nonnegative/), "#{expr}: #{e.message}")
+end
+# Not quadratic: many loop facts and many assignments stay fast.
+locals = (0...50).map { |k| "j#{k}" }
+guard = (["i >= 0", "i < ws.size"] + locals.map { |l| "#{l} >= 0" }).join(" && ")
+source = "#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n#{locals.map { |l| "  #{l} = 1\n" }.join}  while #{guard}\n#{(0...2000).map { |k| "    x = x + #{k}\n" }.join}    i += 1\n  end\n  x\nend"
+started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+Calcite.from_source(source)
+check(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 1.0, "loop facts compile quadratically")
 # Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
 [["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
   names = params.split(", ").map { "Array[String]" }.join(", ")

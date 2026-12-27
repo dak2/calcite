@@ -331,13 +331,15 @@ class Calcite
     forgetting(assigned) { loop_call_body(n, env, stmts) }
   end
 
+  LOOP_FACTS = %i[nonnegative below nonempty].freeze
+
   def loop_call_body(n, env, stmts)
     test = expect(n.predicate, env, BOOL)
     updates = {}
     # Not mutual recursion: the helper would need the host, which comes after it.
     fail_at(n, "unsupported recursive call inside a loop") unless self_calls(n, @current).empty?
-    holds = facts_of(n.predicate, true)
-    done = []
+    # Not every fact: only bounds checks. `nonzero`, `same_size` and counts would let guarded loops compile more than index reads.
+    live = Set.new(facts_of(n.predicate, true).select { |kind, *| LOOP_FACTS.include?(kind) })
     steps = stmts.map do |s|
       unless (s.is_a?(Ast::LocalVariableWriteNode) || s.is_a?(Ast::LocalVariableOperatorWriteNode)) && env.key?(s.name)
         fail_at(s, "expected an assignment to an existing local")
@@ -345,15 +347,15 @@ class Calcite
       # Not the whole body: the test held at the start, so a statement may rely on it until one of its locals is assigned.
       saved = @facts
       saved_held = @loop_held
-      @facts = saved | Set.new(holds.reject { |_, *locals| locals.intersect?(done) })
-      @loop_held = (@loop_held || Set.new) | (@facts - saved)
+      @facts = saved | live
+      @loop_held = (@loop_held || Set.new) | (live - saved)
       begin
         value, type = write_value(s, env)
       ensure
         @facts = saved
         @loop_held = saved_held
       end
-      done << s.name
+      live = Set.new(live.reject { |_, *locals| locals.include?(s.name) })
       value = coerce(s, [value, type], env[s.name])
       (updates[s.name] ||= []) << s
       "let #{local(s.name)} := #{value};"
@@ -1053,7 +1055,8 @@ class Calcite
   # Not 2**63 for results: Ruby raises ArgumentError once a repeated or collected array is too big.
   def list_count(arg, env, limit: 2**63)
     return arg.value.to_s if arg.is_a?(Ast::IntegerNode) && arg.value >= 0 && arg.value < limit
-    unless arg.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonnegative, arg.name])
+    # Not a loop test: it proves a read in bounds, and a count would size the output.
+    unless arg.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonnegative, arg.name]) && !@loop_held&.include?([:nonnegative, arg.name])
       fail_at(arg, "expected a count proved nonnegative by a guard")
     end
     "(#{expect(arg, env, INT)}).toNat"
