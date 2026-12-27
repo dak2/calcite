@@ -64,6 +64,24 @@ class Calcite
       type.one? ? type.first : type
     end
 
+    # Not an integer array yet: elements whose type is still open make a list variable, so a later use can pick strings.
+    # Keyed by role and position: a literal and the `map` called on it start at the same place.
+    def list_of_open(key, elements)
+      list = @empty_vars["of:#{key}"] ||= [INTS, STRINGS]
+      elements.each { |item, type| constrain(item, [type, list], [[INT, INTS], [STRING, STRINGS]]) }
+      ["", list]
+    end
+
+    # Not INT by default: a `[]` still open between integers and strings has an element that is open too.
+    def open_list?(type) = type.is_a?(Array) && type.size > 1 && type.all? { |t| ELEMENTS.key?(t) }
+
+    def element_of(node, list)
+      element = list.map { |t| ELEMENTS.fetch(t) }
+      @elements << element
+      constrain(node, [list, element], list.map { |t| [t, ELEMENTS.fetch(t)] })
+      element
+    end
+
     # One type variable per `[]`: an integer array unless a use says string array.
     def empty_list_var(n)
       key = empty_key(n)
@@ -79,6 +97,7 @@ class Calcite
       pending = @pending.dup
       @constraints = []
       @defaultable = []
+      @elements = []
       @pending.keys.each { |name| compile_method(name) }
       propagate
       # Not a list or string: a bare `a - b`, `a * b` or `a < b` has no evidence for either, so it stays an Int.
@@ -205,6 +224,8 @@ class Calcite
                  if args.empty? && [PAIRS, STRINGS].include?(receiver)
                    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
                    receiver == PAIRS ? PAIR : STRING
+                 elsif args.empty? && proved_nonempty?(n.receiver) && open_list?(receiver)
+                   element_of(n, receiver)
                  elsif args.empty?
                    equal_types(n, receiver, INTS)
                    proved_nonempty?(n.receiver) ? INT : OPTION
@@ -221,7 +242,7 @@ class Calcite
                  BOOL
                when :[]
                  constrain(n, operands, [[INTS, INT], [PAIR, INT], [PAIRS, INT], [STRINGS, INT]])
-                 { PAIRS => PAIR, STRINGS => STRING }.fetch(receiver, INT)
+                 open_list?(receiver) ? element_of(n, receiver) : { PAIRS => PAIR, STRINGS => STRING }.fetch(receiver, INT)
                when :divmod
                  operands.each { |t| equal_types(n, t, INT) }
                  PAIR

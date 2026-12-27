@@ -111,6 +111,48 @@ solved.each do |source, expected|
   lean = Calcite.from_source(source).definitions.to_s
   check(lean.include?(expected), "#{source}\n#{lean}")
 end
+# Not decided early: a result or an element still open when its method is read is solved with the later methods.
+open_f = "def f(x)\n  [h(x)].join\nend"
+open_g = "def g\n  h(\"s\")\nend"
+open_h = "def h(a)\n  a\nend"
+open_m = "def f(xs, y)\n  xs.map { |i| h(y) }.join(\",\")\nend"
+[[open_f, open_g, open_h], [open_g, open_f, open_h], [open_h, open_f, open_g], [open_f, open_h, open_g]].each do |files|
+  lean = Calcite.from_source(files.join("\n\n")).definitions
+  check(lean.include?("«f» (v_x : String) : String"), lean)
+end
+[[open_m, open_g, open_h], [open_g, open_m, open_h], [open_h, open_m, open_g]].each do |files|
+  check(Calcite.from_source(files.join("\n\n")).definitions.include?("«f» (v_xs : List Int) (v_y : String) : String"), files.join)
+end
+# Not a string: an element read from an open list stays an integer, as before, unless a use says otherwise.
+read_in_map = "def f(x)\n  z = [x]\n  return [] if z.empty?\n  [\"s\"].map { |i| z.first }\nend"
+check(Calcite.from_source(read_in_map).definitions.include?("«f» (v_x : Int) : List Int"), "string result forced")
+check(Calcite.from_source("#{read_in_map}\n\ndef g\n  f(1)\nend").definitions.include?("«g»  : List Int"), "string result forced next to a caller")
+# Not decided later: a string block fixes an undecided result at once, so a chained block sees strings.
+chained = {
+  "def f(x); [\"s\"].map { |i| x }.map { |j| j }; end" => "«f» (v_x : String) : List String",
+  "def f(x); [\"s\"].map { |i| x }.map { |j| j }.join; end" => "«f» (v_x : String) : String",
+  "def f(x); [\"s\"].map { |i| x * 2 }; end" => "«f» (v_x : String) : List String"
+}
+chained.each { |source, expected| check(Calcite.from_source(source).definitions.include?(expected), source) }
+begin
+  Calcite.from_source("def f; a = [nil]; :b; end")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("1:13: expected Int, got Nil"), e.message)
+end
+# Not defaulted early: either side of `+` may still be open when the other is a string array.
+["def f(x); [x] + x.chars; end", "def f(x); [\"a\"] + [x]; end", "def f(x); x.chars + [x]; end"].each do |source|
+  check(Calcite.from_source(source).definitions.include?("«f» (v_x : String) : List String"), source)
+end
+# Not one variable: a literal and the `map` called on it start at the same position.
+check(Calcite.from_source("def f(n, y)\n  [n].map { |i| y }.join\nend").definitions.include?("«f» (v_n : Int) (v_y : String)"), "literal and map share a type")
+# Not an integer first: a guarded read from a `[]` that a later assignment makes strings is a string.
+open_reads = [
+  "#: (Integer) -> String\ndef f(n)\n  ws = []\n  x = ws.empty? ? \"a\" : ws.first\n  ws = [\"b\"]\n  x\nend",
+  "#: (Integer) -> String\ndef f(n)\n  ws = []\n  y = n >= 0 && n < ws.size ? ws[n] : \"?\"\n  ws = [\"q\"]\n  y\nend",
+  "#: (Integer) -> String\ndef f(n)\n  ws = []\n  i = 0\n  x = \"\"\n  while i < n\n    x = ws.empty? ? \"a\" : ws.first\n    ws = [\"b\"]\n    i += 1\n  end\n  x\nend"
+]
+open_reads.each { |source| check(Calcite.from_source(source).definitions.include?("([] : List String)"), source) }
 # Not order-dependent: independent methods give the same result in either order.
 order = [
   "#: (Integer) -> bool\ndef f(n)\n  (n > 0 ? [] : [\"0\"]) == [n.to_s]\nend",
@@ -188,12 +230,26 @@ begin
 rescue Calcite::Error => e
   check(e.message.start_with?("1:49:"), e.message)
 end
+# Not reported late: when inferring, the first clash in source order is still the error.
+[["def f(n); [1, n.to_s, nil].size; end", "1:12:"],
+ ["#: (Integer) -> Integer\ndef f(n); [1, n.to_s, nil].size; end\ndef g(n); n + 1; end", "2:12:"]].each do |source, position|
+  Calcite.from_source(source)
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.start_with?(position), e.message)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
   raise "accepted"
 rescue Calcite::Error => e
   check(e.message.start_with?("2:4: expected Int, got Nil"), e.message)
+end
+begin
+  Calcite.from_source("#: (Integer) -> Integer\ndef f(n)\n  [nil, :a].size\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("3:4: expected Int, got Nil"), e.message)
 end
 puts "branch loop helper and error positions checked"
 
