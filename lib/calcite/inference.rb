@@ -48,12 +48,15 @@ class Calcite
       @empty_vars.transform_values { |type| type.include?(INTS) ? INTS : type.first }
     end
 
+    # Not a copy: the variable stays open unless exactly one candidate is left.
+    def only(type) = type.one? ? type.first : type
+
     # Not a guess: a block needs its element type now, so use what the constraints so far already settle.
     def settled(type)
       return type unless @constraints && type.is_a?(Array) && type.include?(STRINGS)
 
       propagate_new
-      type.one? ? type.first : type
+      only(type)
     end
 
     # Not only `[]`: an element or block result may be a variable that the constraints already fix.
@@ -61,7 +64,7 @@ class Calcite
       return type unless @constraints && type.is_a?(Array)
 
       propagate_new
-      type.one? ? type.first : type
+      only(type)
     end
 
     # Not an integer array yet: elements whose type is still open make a list variable, so a later use can pick strings.
@@ -102,19 +105,31 @@ class Calcite
       @elements = []
       @pending.keys.each { |name| compile_method(name) }
       propagate
-      # Not a list or string: a bare `a - b`, `a * b` or `a < b` has no evidence for either, so it stays an Int.
-      # Not every ambiguous variable: `a.include?(b)` must still ask for a signature.
+      apply_defaults
+      @empty_types = @empty_vars.transform_values(&:first)
+
+      signatures_from(pending)
+      @constraints = nil
+      @functions.clear
+      @pending = pending
+    end
+
+    # Not a list or string: a bare `a - b`, `a * b` or `a < b` has no evidence for either, so it stays an Int.
+    # Not every ambiguous variable: `a.include?(b)` must still ask for a signature.
+    def apply_defaults
       loop do
         defaulted = @defaultable.select do |type|
           type.size > 1 && type.include?(INT) && type.select! { |t| t == INT }
         end
         break if defaulted.empty?
+
         propagate
       end
       defaulted = @empty_vars.values.select { |type| type.size > 1 && type.select! { |t| t == INTS } }
       propagate unless defaulted.empty?
-      @empty_types = @empty_vars.transform_values(&:first)
+    end
 
+    def signatures_from(pending)
       @functions.each do |name, f|
         @signatures[name] = f.env.map do |key, type|
           candidates = Array(type)
@@ -122,9 +137,6 @@ class Calcite
           candidates.first
         end
       end
-      @constraints = nil
-      @functions.clear
-      @pending = pending
     end
 
     def propagate
