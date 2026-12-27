@@ -304,6 +304,17 @@ end
   source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  i = 0\n  x = true\n  while i >= 0 && i < ws.size\n    x = ws.#{end_name}.nil?\n    i += 1\n  end\n  x\nend"
   check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
 end
+# Not hidden by a later method: an open element before a nil reports the nil, whatever follows it.
+[["def f(x); [x,nil].size; end\ndef g; :b; end", "1:14:"],
+ ["def f(x); [x,nil].map{|i|:b}; end", "1:14:"],
+ ["def f(x); [[x,nil]].size; end\ndef g; :b; end", "1:15:"],
+ ["def f(x); [nil,x].size; end\ndef g; :b; end", "1:12:"],
+ ["def g; :b; end\ndef f(x); [x,nil].size; end", "1:8:"]].each do |source, position|
+  Calcite.from_source(source)
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.start_with?(position), "#{source}: #{e.message}")
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")

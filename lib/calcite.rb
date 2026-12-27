@@ -554,6 +554,8 @@ class Calcite
             # Not always immediate while inferring: an earlier clash is a constraint, and constraints report in order.
             fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}") if eager || !@constraints || !deferred
             constrain(item, [type], [[INT], [STRING]])
+            # Not left for later: this constraint cannot hold, so report the first failing one now, before a later method's error.
+            propagate
           end
           deferred ||= type.is_a?(Array) || type != ELEMENTS.fetch(kind)
           coerce(item, [code, type], ELEMENTS.fetch(kind))
