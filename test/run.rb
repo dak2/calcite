@@ -140,6 +140,10 @@ begin
 rescue Calcite::Error => e
   check(e.message.start_with?("1:13: expected Int, got Nil"), e.message)
 end
+# Not defaulted early: either side of `+` may still be open when the other is a string array.
+["def f(x); [x] + x.chars; end", "def f(x); [\"a\"] + [x]; end", "def f(x); x.chars + [x]; end"].each do |source|
+  check(Calcite.from_source(source).definitions.include?("«f» (v_x : String) : List String"), source)
+end
 # Not one variable: a literal and the `map` called on it start at the same position.
 check(Calcite.from_source("def f(n, y)\n  [n].map { |i| y }.join\nend").definitions.include?("«f» (v_n : Int) (v_y : String)"), "literal and map share a type")
 # Not an integer first: a guarded read from a `[]` that a later assignment makes strings is a string.
