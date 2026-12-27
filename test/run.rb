@@ -123,6 +123,12 @@ end
 [[open_m, open_g, open_h], [open_g, open_m, open_h], [open_h, open_m, open_g]].each do |files|
   check(Calcite.from_source(files.join("\n\n")).definitions.include?("«f» (v_xs : List Int) (v_y : String) : String"), files.join)
 end
+# Not a string: an element read from an open list stays an integer, as before, unless a use says otherwise.
+read_in_map = "def f(x)\n  z = [x]\n  return [] if z.empty?\n  [\"s\"].map { |i| z.first }\nend"
+check(Calcite.from_source(read_in_map).definitions.include?("«f» (v_x : Int) : List Int"), "string result forced")
+check(Calcite.from_source("#{read_in_map}\n\ndef g\n  f(1)\nend").definitions.include?("«g»  : List Int"), "string result forced next to a caller")
+# Not one variable: a literal and the `map` called on it start at the same position.
+check(Calcite.from_source("def f(n, y)\n  [n].map { |i| y }.join\nend").definitions.include?("«f» (v_n : Int) (v_y : String)"), "literal and map share a type")
 # Not an integer first: a guarded read from a `[]` that a later assignment makes strings is a string.
 open_reads = [
   "#: (Integer) -> String\ndef f(n)\n  ws = []\n  x = ws.empty? ? \"a\" : ws.first\n  ws = [\"b\"]\n  x\nend",
@@ -216,6 +222,12 @@ rescue Calcite::Error => e
   check(e.message.start_with?(position), e.message)
 end
 # Not the later error: the first bad element in source order is the one reported.
+begin
+  Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("2:4: expected Int, got Nil"), e.message)
+end
 begin
   Calcite.from_source("#: (Integer) -> Integer\ndef f(n)\n  [nil, :a].size\nend")
   raise "accepted"

@@ -536,12 +536,13 @@ class Calcite
       # Not the first element alone: any String element makes the array strings, so each is typed once, then coerced.
       parts = []
       kind = nil
-      coerced = lambda do
+      coerced = lambda do |eager = false|
         kind = parts.any? { |_, _, type| type == STRING } ? STRINGS : INTS
         parts.map do |item, code, type|
           unless type.is_a?(Array) || [INT, STRING].include?(type)
             # Not an immediate error while inferring: constraints report in the order they were made, as before.
-            @constraints ? constrain(item, [type], [[INT], [STRING]]) : fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}")
+            fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}") if eager || !@constraints
+            constrain(item, [type], [[INT], [STRING]])
           end
           coerce(item, [code, type], ELEMENTS.fetch(kind))
         end
@@ -553,11 +554,11 @@ class Calcite
         end
       rescue Error
         # Not the later error: an element already typed wrongly comes first, in source order.
-        coerced.call
+        coerced.call(true)
         raise
       end
       if @constraints && parts.none? { |_, _, type| type == STRING } && parts.any? { |_, _, type| type.is_a?(Array) }
-        return list_of_open(n, parts.map { |item, _, type| [item, type] })
+        return list_of_open("literal:#{empty_key(n)}", parts.map { |item, _, type| [item, type] })
       end
 
       items = coerced.call
@@ -781,7 +782,7 @@ class Calcite
     item = block.body.body.first
     code, type = forgetting([param.name]) { expression(item, env.merge(param.name => INT), want: expected) }
     type = resolved(type)
-    return list_of_open(n, [[item, type]]) if @constraints && %i[map collect].include?(n.name) && type.is_a?(Array)
+    return list_of_open("block:#{empty_key(block)}", [[item, type]]) if @constraints && %i[map collect].include?(n.name) && type.is_a?(Array)
     # Not an Int-only block: a String block result makes an array of strings, as `ids.map { |id| id.to_s }`.
     if %i[map collect].include?(n.name) && type == STRING
       return ["(#{list}.map (fun (#{local(param.name)} : Int) => #{code}))", STRINGS]
@@ -832,8 +833,10 @@ class Calcite
     end
     if %i[map collect].include?(n.name)
       code, type = forgetting([param]) { expression(body.body.first, inner) }
-      # Not a guess: an unannotated helper's result is a variable, and a string is the usual one.
-      type = constrain(n, [type], [[STRING]]) && STRING if type.is_a?(Array)
+      # Not a string for an element read from an open list: that stays an integer unless a use says otherwise.
+      type = resolved(type)
+      return list_of_open("block:#{empty_key(n.block)}", [[body.body.first, type]], prefer_strings: @elements.none? { |e| e.equal?(type) }) if @constraints && type.is_a?(Array)
+
       fail_at(n, "expected a String or Integer block result") unless [STRING, INT].include?(type)
       return ["(#{list}.map #{fun.call(code)})", list_of(type)]
     end
