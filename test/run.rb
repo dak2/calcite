@@ -70,7 +70,14 @@ empty_array_cases = [
   "def f(ws, n)\n  if n > 0\n    []\n  else\n    ws\n  end\nend",
   "def f(ws, n)\n  if n > 0\n    x = ws\n    x\n  else\n    []\n  end\nend",
   "def f(ws, n)\n  unless n > 0\n    []\n  else\n    ws\n  end\nend",
-  "def f(ws, n); ws.empty? ? [] : [ws.join(\"-\")]; end"
+  "def f(ws, n); ws.empty? ? [] : [ws.join(\"-\")]; end",
+  "def f(n); (n > 0 ? [] : [\"0\"]) == [n.to_s]; end",
+  "def f(n, a); (n > 0 ? [] : [\"0\"]) == [a]; end",
+  "def f(n); (n > 0 ? [] : [\"0\"]) != [n.to_s]; end",
+  "def f(n); x = n > 0 ? [] : [\"0\"]; x == [n.to_s]; end",
+  "def f(xs, a); xs.map { |x| a + x.to_s }.size; end",
+  "def f(xs, a); xs.map { |x| x.odd? ? a : \"b\" }.size; end",
+  "def f(x); [x + \"!\"].join(\",\"); end"
 ]
 empty_array_cases.each do |body|
   source = body.start_with?("def f(ws, n)") ? "#: (Array[String], Integer) -> Array[String]\n#{body}" : body
@@ -104,6 +111,12 @@ solved.each do |source, expected|
   lean = Calcite.from_source(source).definitions.to_s
   check(lean.include?(expected), "#{source}\n#{lean}")
 end
+# Not order-dependent: independent methods give the same result in either order.
+order = [
+  "#: (Integer) -> bool\ndef f(n)\n  (n > 0 ? [] : [\"0\"]) == [n.to_s]\nend",
+  "#: (Integer) -> String\ndef g(n)\n  x = [].map { |i| i }\n  (true ? [] : [\"a\"]).join\nend"
+]
+[order, order.reverse].each { |files| Calcite.from_source(files.join("\n\n")).definitions }
 neighbours = [
   "def other(n)\n  n + 1\nend",
   "#: (Array[String]) -> Array[String]\ndef other(ws)\n  n = ws.size\n  n > 0 ? [] : ws\nend",
@@ -167,6 +180,20 @@ helper_programs.each do |source, count|
     owner&.include?("«#{name}»")
   end
   check(names.size == count && owned, "#{source}\n#{lean}")
+end
+# Not the valid comparison: the error is the later addition.
+begin
+  Calcite.from_source("def f(n); x = (n > 0 ? [] : [\"0\"]) == [n.to_s]; n + \"x\"; end")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("1:49:"), e.message)
+end
+# Not the later error: the first bad element in source order is the one reported.
+begin
+  Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("2:4: expected Int, got Nil"), e.message)
 end
 puts "branch loop helper and error positions checked"
 
