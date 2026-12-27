@@ -1350,8 +1350,9 @@ class Calcite
         if args.size == 1
           count = list_count(args.first, env)
           return ["(List.take #{count} #{left})", type] if n.name == :first
-          return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
+          return ["(let list := #{left}; List.drop ((List.length list) - #{count}) list)", type]
         end
+        fail_at(n, "#{n.name} takes zero or one argument")
       when :fetch
         if args.size == 2
           index = args.first
@@ -1418,8 +1419,9 @@ class Calcite
         if args.size == 1
           count = list_count(args.first, env)
           return ["(List.take #{count} #{left})", type] if n.name == :first
-          return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
+          return ["(let list := #{left}; List.drop ((List.length list) - #{count}) list)", type]
         end
+        fail_at(n, "#{n.name} takes zero or one argument")
       when :fetch
         if args.size == 2
           # Not an index past 64 bits: Ruby raises RangeError there, but the Lean total function would not.

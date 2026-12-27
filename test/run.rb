@@ -250,6 +250,16 @@ end
 rescue Calcite::Error => e
   check(e.message.start_with?(position), e.message)
 end
+# Not the context lost: a `[]` receiver takes its type from a string default, and chained counts stay linear in size.
+check(Calcite.from_source("def f; [].fetch(0, \"d\"); end").definitions.include?("([] : List String)"), "fetch default")
+chain = "#: (Array[String]) -> Array[String]\ndef f(a)\n  a#{".last(1)" * 18}\nend"
+check(Calcite.from_source(chain).definitions.bytesize < 5000, "chained last(1) doubles its text")
+begin
+  Calcite.from_source("#: (Array[String]) -> Array[String]\ndef f(a)\n  a.first(1, 2)\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.include?("first takes zero or one argument"), e.message)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")

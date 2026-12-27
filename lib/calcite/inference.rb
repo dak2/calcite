@@ -216,6 +216,11 @@ class Calcite
                  if settled(receiver) == STRINGS
                    constrain(n, operands, [[STRINGS, INT, STRING]])
                    STRING
+                 elsif open_list?(receiver)
+                   # A `[]` still open: its default decides, so either list type stays possible.
+                   element = [INT, STRING]
+                   constrain(n, [*operands, element], [[INTS, INT, INT, INT], [STRINGS, INT, STRING, STRING]])
+                   element
                  else
                    constrain(n, operands, [[INTS, INT, INT]])
                    INT
@@ -237,9 +242,14 @@ class Calcite
                    proved_nonempty?(n.receiver) ? INT : OPTION
                  else
                    # Not a new guess: an array of strings only when the receiver is already known to be one.
-                   list = settled(receiver) == STRINGS ? STRINGS : INTS
-                   constrain(n, operands, [[list, INT]])
-                   list
+                   if open_list?(receiver)
+                     constrain(n, operands, [[INTS, INT], [STRINGS, INT]])
+                     receiver
+                   else
+                     list = settled(receiver) == STRINGS ? STRINGS : INTS
+                     constrain(n, operands, [[list, INT]])
+                     list
+                   end
                  end
                when :sort, :uniq
                  equal_types(n, receiver, INTS)

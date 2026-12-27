@@ -98,3 +98,5 @@ theorem bottom_two_example : bottom_two ["a", "b", "c"] = ["b", "c"] := by decid
 theorem top_two_length (names : List String) : (top_two names).length <= 2 := by
   simp [top_two]
   omega
+
+theorem name_or_unknown_before_start : name_or_unknown ["a", "b"] (-3) = "?" := by decide
