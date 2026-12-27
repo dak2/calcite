@@ -211,7 +211,11 @@ end
 # Not the failed result candidates' helpers: a recursive method without a signature tries each type.
 recursive_loops = [
   "def f(n)\n  if n <= 0\n    i = 0\n    while i < 2\n      i += 1\n    end\n    i\n  else\n    f(n - 1) + 1\n  end\nend",
-  "def f(n)\n  if n > 0\n    f(n - 1) + 1\n  else\n    i = 0\n    while i < 2\n      i += 1\n    end\n    i\n  end\nend"
+  "def f(n)\n  if n > 0\n    f(n - 1) + 1\n  else\n    i = 0\n    while i < 2\n      i += 1\n    end\n    i\n  end\nend",
+  # Not only a loop in the last branch: a failed result candidate also compiles a loop before the recursive call.
+  "def f(n)\n  i = 0\n  while i < 2\n    i += 1\n  end\n  if n > 0\n    f(n - 1) + i\n  else\n    i\n  end\nend",
+  "def f(n)\n  if n > 0\n    i = 0\n    while i < 2\n      i += 1\n    end\n    f(n - 1) + i\n  else\n    0\n  end\nend",
+  "def f(n)\n  i = 0\n  while i < 2\n    i += 1\n  end\n  n > 0 ? (f(n - 1) && i > 0) : true\nend"
 ]
 recursive_loops.each do |source|
   lean = Calcite.from_source(source).definitions
@@ -222,8 +226,8 @@ helper_programs = {
   "def f(s, n)\n  if n > 0\n    if n > 5\n      i = 0\n      while i < n\n        i += 1\n      end\n      s.split(\",\")\n    else\n      []\n    end\n  else\n    []\n  end\nend" => 1,
   "def f(s, n)\n  unless n > 0\n    []\n  else\n    i = 0\n    while i < n\n      i += 1\n    end\n    s.split(\",\")\n  end\nend" => 1,
   "def f(s, n)\n  if n > 0\n    total = 0\n    n.times { |i| total += i }\n    s.split(\",\")\n  else\n    []\n  end\nend" => 1,
-  "def g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend\n\ndef f(s, n)\n  if n > 0\n    k = g(n)\n    s.split(\",\")\n  else\n    []\n  end\nend" => 1,
-  "def f(s, n)\n  if n > 0\n    k = g(n)\n    s.split(\",\")\n  else\n    []\n  end\nend\n\ndef g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend" => 1
+  "def g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend\n\ndef f(s, n)\n  if n > 0\n    k = g(n)\n    [s, k.to_s]\n  else\n    []\n  end\nend" => 1,
+  "def f(s, n)\n  if n > 0\n    k = g(n)\n    [s, k.to_s]\n  else\n    []\n  end\nend\n\ndef g(n)\n  i = 0\n  while i < n\n    i += 1\n  end\n  i\nend" => 1
 }
 helper_programs.each do |source, count|
   lean = Calcite.from_source(source).definitions
@@ -234,6 +238,8 @@ helper_programs.each do |source, count|
     owner&.include?("«#{name}»")
   end
   check(names.size == count && owned, "#{source}\n#{lean}")
+  # Not only the helper's own body: the caller must still reach `g`, whose loop result is what `f` returns.
+  check(!source.include?("def g") || lean[/^def «f» .*?(?=^def «|^end )/m].include?("«g»"), "#{source}\n#{lean}")
 end
 # Not the valid comparison: the error is the later addition.
 begin
