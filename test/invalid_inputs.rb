@@ -197,6 +197,8 @@ INVALID_INPUTS = [
   "#: (Array[String], Integer) -> String\ndef f(a, i); a.fetch(i); end",
   "#: (Array[String], Integer) -> String\ndef f(a, i); a.fetch(i, 0); end",
   "#: (Array[String]) -> String\ndef f(a); a.fetch(9223372036854775808, \"x\"); end",
+  "#: (Array[String], Array[String]) -> String\ndef f(ws, other)\n  i = 0\n  x = \"\"\n  while i >= 0 && i < ws.size\n    ws = other\n    x = x + ws[i]\n    i += 1\n  end\n  x\nend",
+  "#: (Array[String]) -> String\ndef f(ws)\n  i = 0\n  j = 0\n  x = \"\"\n  while i >= 0 && i < ws.size\n    i += 1\n    j += 1\n    x = x + ws[i]\n  end\n  x\nend",
   "def f(n); [nil, :a].size; end",
   "#: (Integer) -> Integer\ndef f(n); [n + \"x\"].size; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.sum; end",

@@ -250,6 +250,20 @@ end
 rescue Calcite::Error => e
   check(e.message.start_with?(position), e.message)
 end
+# Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
+[["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
+  names = params.split(", ").map { "Array[String]" }.join(", ")
+  source = "#: (#{names}) -> String\ndef f(#{params})\n  i = 0\n  j = 0\n  x = \"\"\n  while i >= 0 && i < ws.size\n    #{body}\n  end\n  x\nend"
+  Calcite.from_source(source)
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.include?("a guard has shown to be within the list"), "#{source}: #{e.message}")
+end
+# Not narrowed to Int inside a loop: `first.nil?` and `last.nil?` still ask about the Option.
+%w[first last].each do |end_name|
+  source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  i = 0\n  x = true\n  while i >= 0 && i < ws.size\n    x = ws.#{end_name}.nil?\n    i += 1\n  end\n  x\nend"
+  check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")

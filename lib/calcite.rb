@@ -1166,6 +1166,7 @@ class Calcite
   end
 
   def proved_nonempty?(list)
+    return false if @option_end
     # sort, uniq, and reverse keep a list nonempty. A sort block is checked when the call compiles.
     if list.is_a?(Ast::CallNode) && %i[sort uniq reverse].include?(list.name) && !list.arguments &&
        (!list.block || list.name == :sort)
@@ -1322,7 +1323,19 @@ class Calcite
     return hash_lookup(n, args, env) if n.receiver.is_a?(Ast::HashNode) || table_local?(n.receiver, env)
     split_separator(n, args) if n.name == :split
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
-    left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
+    # Not narrowed to Int by a guard: `xs.first.nil?` asks about the Option itself, as `x.nil?` does for a local.
+    option_end = n.name == :nil? && n.receiver.is_a?(Ast::CallNode) && %i[first last].include?(n.receiver.name) && (n.receiver.arguments&.arguments || []).empty?
+    left, type = if nil_test
+                   read_local(n.receiver, env, narrow: false)
+                 else
+                   saved = @option_end
+                   begin
+                     @option_end = true if option_end
+                     expression(n.receiver, env)
+                   ensure
+                     @option_end = saved
+                   end
+                 end
     return infer_operation(n, type, args, env) if @constraints
     return pair_element(n, left, args) if type == PAIR && n.name == :[]
     if type == STRING
