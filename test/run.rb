@@ -144,6 +144,18 @@ end
 ["def f(x); [x] + x.chars; end", "def f(x); [\"a\"] + [x]; end", "def f(x); x.chars + [x]; end"].each do |source|
   check(Calcite.from_source(source).definitions.include?("«f» (v_x : String) : List String"), source)
 end
+# Not forced to String: a block result the body already made an Int stays an Int.
+[["def f(x)\n  [\"s\"].map { |i| x + 1 }\nend", "«f» (v_x : Int) : List Int"],
+ ["def f(x)\n  w = [x].map { |j| x }.map { |k| k.to_s }\n  w2 = [\"s\"].map { |i| x }\n  x\nend", "«f» (v_x : Int) : Int"]].each do |source, expected|
+  check(Calcite.from_source(source).definitions.include?(expected), source)
+end
+# Not the later error: a nil next to an open element is still the first error.
+["def f; a = [nil, []]; :b; end", "def f(x); a = [nil, x]; :b; end"].each do |source|
+  Calcite.from_source(source)
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.include?("expected Int, got Nil"), e.message)
+end
 # Not one variable: a literal and the `map` called on it start at the same position.
 check(Calcite.from_source("def f(n, y)\n  [n].map { |i| y }.join\nend").definitions.include?("«f» (v_n : Int) (v_y : String)"), "literal and map share a type")
 # Not an integer first: a guarded read from a `[]` that a later assignment makes strings is a string.
@@ -377,7 +389,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, appended: wlists.product(texts), repeated: texts.product((-1..3).to_a), pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, name_or_unknown: wlists.product((-6..6).to_a), top_two: wlists.product, bottom_two: wlists.product, head_names: wlists.product((-1..9).to_a), tail_names: wlists.product((-1..9).to_a), appended: wlists.product(texts), repeated: texts.product((-1..3).to_a), pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,

@@ -253,8 +253,14 @@ class Calcite
                  end
                when :fetch
                  fail_at(n, "expected two arguments") unless args.size == 2
-                 constrain(n, operands, [[INTS, INT, INT]])
-                 INT
+                 # Not a new guess: an array of strings only when the receiver is already known to be one.
+                 if settled(receiver) == STRINGS
+                   constrain(n, operands, [[STRINGS, INT, STRING]])
+                   STRING
+                 else
+                   constrain(n, operands, [[INTS, INT, INT]])
+                   INT
+                 end
                when :take, :drop
                  constrain(n, operands, [[INTS, INT]])
                  INTS
@@ -271,8 +277,10 @@ class Calcite
                    equal_types(n, receiver, INTS)
                    proved_nonempty?(n.receiver) ? INT : OPTION
                  else
-                   constrain(n, operands, [[INTS, INT]])
-                   INTS
+                   # Not a new guess: an array of strings only when the receiver is already known to be one.
+                   list = settled(receiver) == STRINGS ? STRINGS : INTS
+                   constrain(n, operands, [[list, INT]])
+                   list
                  end
                when :sort, :uniq
                  equal_types(n, receiver, INTS)

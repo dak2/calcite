@@ -90,3 +90,11 @@ theorem appended_size (names : List String) (name : String) : (appended names na
   simp [appended]
 
 theorem appended_example : appended ["a"] "b" = ["a", "b"] := by decide
+
+theorem name_or_unknown_example : name_or_unknown ["a", "b"] (-1) = "b" := by decide
+theorem name_or_unknown_missing : name_or_unknown ["a"] 3 = "?" := by decide
+theorem top_two_example : top_two ["a", "b", "c"] = ["a", "b"] := by decide
+theorem bottom_two_example : bottom_two ["a", "b", "c"] = ["b", "c"] := by decide
+theorem top_two_length (names : List String) : (top_two names).length <= 2 := by
+  simp [top_two]
+  omega

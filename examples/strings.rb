@@ -369,3 +369,28 @@ def repeated(name, count)
   count.times { names = names + [name] }
   names
 end
+
+#: (Array[String], Integer) -> String
+def name_or_unknown(names, i)
+  names.fetch(i, "?")
+end
+
+#: (Array[String]) -> Array[String]
+def top_two(names)
+  names.first(2)
+end
+
+#: (Array[String]) -> Array[String]
+def bottom_two(names)
+  names.last(2)
+end
+
+#: (Array[String], Integer) -> Array[String]
+def head_names(names, n)
+  n >= 0 ? names.first(n) : []
+end
+
+#: (Array[String], Integer) -> Array[String]
+def tail_names(names, n)
+  n >= 0 ? names.last(n) : []
+end
