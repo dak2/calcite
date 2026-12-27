@@ -127,6 +127,19 @@ end
 read_in_map = "def f(x)\n  z = [x]\n  return [] if z.empty?\n  [\"s\"].map { |i| z.first }\nend"
 check(Calcite.from_source(read_in_map).definitions.include?("«f» (v_x : Int) : List Int"), "string result forced")
 check(Calcite.from_source("#{read_in_map}\n\ndef g\n  f(1)\nend").definitions.include?("«g»  : List Int"), "string result forced next to a caller")
+# Not decided later: a string block fixes an undecided result at once, so a chained block sees strings.
+chained = {
+  "def f(x); [\"s\"].map { |i| x }.map { |j| j }; end" => "«f» (v_x : String) : List String",
+  "def f(x); [\"s\"].map { |i| x }.map { |j| j }.join; end" => "«f» (v_x : String) : String",
+  "def f(x); [\"s\"].map { |i| x * 2 }; end" => "«f» (v_x : String) : List String"
+}
+chained.each { |source, expected| check(Calcite.from_source(source).definitions.include?(expected), source) }
+begin
+  Calcite.from_source("def f; a = [nil]; :b; end")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("1:13: expected Int, got Nil"), e.message)
+end
 # Not one variable: a literal and the `map` called on it start at the same position.
 check(Calcite.from_source("def f(n, y)\n  [n].map { |i| y }.join\nend").definitions.include?("«f» (v_n : Int) (v_y : String)"), "literal and map share a type")
 # Not an integer first: a guarded read from a `[]` that a later assignment makes strings is a string.
