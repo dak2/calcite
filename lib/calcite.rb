@@ -534,7 +534,13 @@ class Calcite
         return [list_literal(items, STRINGS), STRINGS]
       end
       # Not the first element alone: any String element makes the array strings, so each is typed once, then coerced.
-      parts = n.elements.map { |item| [item, *expression(item, env)] }
+      parts = n.elements.map do |item|
+        code, type = expression(item, env)
+        type = resolved(type)
+        # Not after the last element: an earlier type error comes first, in source order.
+        fail_at(item, "expected Int or String, got #{type}") unless type.is_a?(Array) || [INT, STRING].include?(type)
+        [item, code, type]
+      end
       kind = parts.any? { |_, _, type| type == STRING } ? STRINGS : INTS
       items = parts.map { |item, code, type| coerce(item, [code, type], ELEMENTS.fetch(kind)) }
       [list_literal(items, kind), kind]
@@ -756,6 +762,7 @@ class Calcite
     # The parameter shadows a local, so a guard on that local says nothing about it.
     item = block.body.body.first
     code, type = forgetting([param.name]) { expression(item, env.merge(param.name => INT), want: expected) }
+    type = resolved(type)
     # Not an Int-only block: a String block result makes an array of strings, as `ids.map { |id| id.to_s }`.
     if %i[map collect].include?(n.name) && type == STRING
       return ["(#{list}.map (fun (#{local(param.name)} : Int) => #{code}))", STRINGS]
