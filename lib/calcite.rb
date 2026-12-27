@@ -538,12 +538,14 @@ class Calcite
       kind = nil
       coerced = lambda do |eager = false|
         kind = parts.any? { |_, _, type| type == STRING } ? STRINGS : INTS
+        deferred = false
         parts.map do |item, code, type|
           unless type.is_a?(Array) || [INT, STRING].include?(type)
-            # Not an immediate error while inferring: constraints report in the order they were made, as before.
-            fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}") if eager || !@constraints
+            # Not always immediate while inferring: an earlier clash is a constraint, and constraints report in order.
+            fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}") if eager || !@constraints || !deferred
             constrain(item, [type], [[INT], [STRING]])
           end
+          deferred ||= type.is_a?(Array) || type != ELEMENTS.fetch(kind)
           coerce(item, [code, type], ELEMENTS.fetch(kind))
         end
       end
@@ -833,9 +835,15 @@ class Calcite
     end
     if %i[map collect].include?(n.name)
       code, type = forgetting([param]) { expression(body.body.first, inner) }
-      # Not a string for an element read from an open list: that stays an integer unless a use says otherwise.
       type = resolved(type)
-      return list_of_open("block:#{empty_key(n.block)}", [[body.body.first, type]], prefer_strings: @elements.none? { |e| e.equal?(type) }) if @constraints && type.is_a?(Array)
+      if @constraints && type.is_a?(Array)
+        # Not a string for an element read from an open list: that stays open, and an integer unless a use says otherwise.
+        return list_of_open("block:#{empty_key(n.block)}", [[body.body.first, type]]) if @elements.any? { |e| e.equal?(type) }
+
+        # Not a guess: an unannotated helper's result is a variable, and a string is the usual one.
+        constrain(n, [type], [[STRING]])
+        type = STRING
+      end
 
       fail_at(n, "expected a String or Integer block result") unless [STRING, INT].include?(type)
       return ["(#{list}.map #{fun.call(code)})", list_of(type)]
@@ -1343,6 +1351,8 @@ class Calcite
       when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
       when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
       when :reverse then return ["(List.reverse #{left})", type] if args.empty?
+      # Not Array#<<: it mutates, and mutation is unsupported.
+      when :+ then return ["(#{left} ++ #{expect(args.first, env, STRINGS)})", STRINGS] if args.size == 1
       # Not to_s on elements: Ruby's join converts, but only a String separator and elements are modelled.
       when :join
         return ["(String.join #{left})", STRING] if args.empty?

@@ -85,3 +85,8 @@ theorem labels_length (ids : List Int) : (labels ids).length = ids.length := by
   simp [labels]
 
 theorem parity_names_example : parity_names [1, 2] = ["odd", "even"] := by decide
+
+theorem appended_size (names : List String) (name : String) : (appended names name).length = names.length + 1 := by
+  simp [appended]
+
+theorem appended_example : appended ["a"] "b" = ["a", "b"] := by decide
