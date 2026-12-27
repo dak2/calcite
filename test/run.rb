@@ -144,6 +144,23 @@ end
 ["def f(x); [x] + x.chars; end", "def f(x); [\"a\"] + [x]; end", "def f(x); x.chars + [x]; end"].each do |source|
   check(Calcite.from_source(source).definitions.include?("«f» (v_x : String) : List String"), source)
 end
+# Not order-dependent: a helper that a string block fixes to String is rejected beside an Int caller in every order.
+block_f = "def f(x)\n  [\"s\"].map { |i| h(x) }\nend"
+block_g = "def g\n  h(1)\nend"
+block_h = "def h(a)\n  a\nend"
+[block_f, block_g, block_h].permutation.each do |files|
+  Calcite.from_source(files.join("\n\n"))
+  raise "accepted #{files.join}"
+rescue Calcite::Error => e
+  check(e.message.include?("incompatible types"), e.message)
+end
+# Not the later error: a nil next to an open element is still the first error.
+["def f; a = [nil, []]; :b; end", "def f(x); a = [nil, x]; :b; end"].each do |source|
+  Calcite.from_source(source)
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.include?("expected Int, got Nil"), e.message)
+end
 # Not one variable: a literal and the `map` called on it start at the same position.
 check(Calcite.from_source("def f(n, y)\n  [n].map { |i| y }.join\nend").definitions.include?("«f» (v_n : Int) (v_y : String)"), "literal and map share a type")
 # Not an integer first: a guarded read from a `[]` that a later assignment makes strings is a string.

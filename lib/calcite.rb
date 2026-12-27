@@ -559,7 +559,8 @@ class Calcite
         coerced.call(true)
         raise
       end
-      if @constraints && parts.none? { |_, _, type| type == STRING } && parts.any? { |_, _, type| type.is_a?(Array) }
+      concrete = parts.reject { |_, _, type| type.is_a?(Array) }
+      if @constraints && concrete.none? { |_, _, type| type == STRING } && concrete.all? { |_, _, type| type == INT } && concrete.size < parts.size
         return list_of_open("literal:#{empty_key(n)}", parts.map { |item, _, type| [item, type] })
       end
 
@@ -835,7 +836,6 @@ class Calcite
     end
     if %i[map collect].include?(n.name)
       code, type = forgetting([param]) { expression(body.body.first, inner) }
-      type = resolved(type)
       if @constraints && type.is_a?(Array)
         # Not a string for an element read from an open list: that stays open, and an integer unless a use says otherwise.
         return list_of_open("block:#{empty_key(n.block)}", [[body.body.first, type]]) if @elements.any? { |e| e.equal?(type) }
