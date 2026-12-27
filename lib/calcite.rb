@@ -534,15 +534,26 @@ class Calcite
         return [list_literal(items, STRINGS), STRINGS]
       end
       # Not the first element alone: any String element makes the array strings, so each is typed once, then coerced.
-      parts = n.elements.map do |item|
-        code, type = expression(item, env)
-        type = resolved(type)
-        # Not after the last element: an earlier type error comes first, in source order.
-        fail_at(item, "expected Int or String, got #{type}") unless type.is_a?(Array) || [INT, STRING].include?(type)
-        [item, code, type]
+      parts = []
+      kind = nil
+      coerced = lambda do
+        kind = parts.any? { |_, _, type| type == STRING } ? STRINGS : INTS
+        parts.map do |item, code, type|
+          fail_at(item, "expected #{ELEMENTS.fetch(kind)}, got #{type}") unless type.is_a?(Array) || [INT, STRING].include?(type)
+          coerce(item, [code, type], ELEMENTS.fetch(kind))
+        end
       end
-      kind = parts.any? { |_, _, type| type == STRING } ? STRINGS : INTS
-      items = parts.map { |item, code, type| coerce(item, [code, type], ELEMENTS.fetch(kind)) }
+      begin
+        n.elements.each do |item|
+          code, type = expression(item, env)
+          parts << [item, code, resolved(type)]
+        end
+      rescue Error
+        # Not the later error: an element already typed wrongly comes first, in source order.
+        coerced.call
+        raise
+      end
+      items = coerced.call
       [list_literal(items, kind), kind]
     when Ast::IntegerNode then ["(#{n.value} : Int)", INT]
     when Ast::NilNode then ["(none : Option Int)", NIL]

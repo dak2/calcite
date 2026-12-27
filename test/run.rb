@@ -72,6 +72,7 @@ empty_array_cases = [
   "def f(ws, n)\n  unless n > 0\n    []\n  else\n    ws\n  end\nend",
   "def f(ws, n); ws.empty? ? [] : [ws.join(\"-\")]; end",
   "def f(n); (n > 0 ? [] : [\"0\"]) == [n.to_s]; end",
+  "def f(n, a); (n > 0 ? [] : [\"0\"]) == [a]; end",
   "def f(n); (n > 0 ? [] : [\"0\"]) != [n.to_s]; end",
   "def f(n); x = n > 0 ? [] : [\"0\"]; x == [n.to_s]; end",
   "def f(xs, a); xs.map { |x| a + x.to_s }.size; end",
@@ -180,12 +181,19 @@ helper_programs.each do |source, count|
   end
   check(names.size == count && owned, "#{source}\n#{lean}")
 end
+# Not the valid comparison: the error is the later addition.
+begin
+  Calcite.from_source("def f(n); x = (n > 0 ? [] : [\"0\"]) == [n.to_s]; n + \"x\"; end")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.start_with?("1:49:"), e.message)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
   raise "accepted"
 rescue Calcite::Error => e
-  check(e.message.start_with?("2:4: expected Int or String, got Nil"), e.message)
+  check(e.message.start_with?("2:4: expected Int, got Nil"), e.message)
 end
 puts "branch loop helper and error positions checked"
 
