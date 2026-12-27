@@ -1139,7 +1139,7 @@ class Calcite
       return ["(Min.min (Max.max #{left} (#{lo} : Int)) (#{hi} : Int))", INT]
     end
     lo, hi = args.map { |a| expect(a, env, INT) }
-    ["(decide (#{lo} <= #{left}) && decide (#{left} <= #{hi}))", BOOL]
+    ["(let value := #{left}; decide (#{lo} <= value) && decide (value <= #{hi}))", BOOL]
   end
 
   # Not List.partition: Lydite's pinned fixtures cover filter. The list is bound once.
@@ -1193,9 +1193,10 @@ class Calcite
     y, divisor_type = divisor.is_a?(Ast::LocalVariableReadNode) ? read_local(divisor, env) : [nil, nil]
     if y && @facts.include?([:nonzero, divisor.name]) && divisor_type == INT
       # Not x / y alone: Lean's division is Euclidean. A negative divisor needs both signs flipped.
-      flipped = "((-#{left}) #{op} (-#{y}))"
+      # Not left twice: each use would copy the dividend, so a chain of divisions doubles at every step.
+      flipped = "((-dividend) #{op} (-#{y}))"
       flipped = "(-#{flipped})" if op == "%"
-      return ["(if (#{y} > 0) then (#{left} #{op} #{y}) else #{flipped})", INT]
+      return ["(let dividend := #{left}; if (#{y} > 0) then (dividend #{op} #{y}) else #{flipped})", INT]
     end
     unless divisor.is_a?(Ast::IntegerNode) && !divisor.value.zero?
       fail_at(divisor, "expected a nonzero integer literal, or a variable a guard has shown to be nonzero")
@@ -1376,8 +1377,9 @@ class Calcite
         if args.size == 1
           count = list_count(args.first, env)
           return ["(List.take #{count} #{left})", type] if n.name == :first
-          return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
+          return ["(let list := #{left}; List.drop ((List.length list) - #{count}) list)", type]
         end
+        fail_at(n, "#{n.name} takes zero or one argument")
       when :fetch
         if args.size == 2
           index = args.first
@@ -1444,8 +1446,9 @@ class Calcite
         if args.size == 1
           count = list_count(args.first, env)
           return ["(List.take #{count} #{left})", type] if n.name == :first
-          return ["(List.drop ((List.length #{left}) - #{count}) #{left})", type]
+          return ["(let list := #{left}; List.drop ((List.length list) - #{count}) list)", type]
         end
+        fail_at(n, "#{n.name} takes zero or one argument")
       when :fetch
         if args.size == 2
           # Not an index past 64 bits: Ruby raises RangeError there, but the Lean total function would not.
