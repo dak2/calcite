@@ -132,3 +132,7 @@ theorem distinct_names_example : distinct_names ["b", "a", "b"] = ["b", "a"] := 
 theorem alphabetical_first_empty : alphabetical_first [] = "" := by decide
 
 theorem distinct_first_example : distinct_first ["b", "a", "b"] = "b" := by decide
+
+theorem with_name_example : with_name ["a"] "b" = ["a", "b"] := by decide
+theorem pushed_example : pushed "x" 3 = ["x", "x", "x"] := by decide +kernel
+theorem bracketed_example : bracketed ["a", "b"] = ["[", "a", "b", "]"] := by decide
