@@ -909,15 +909,18 @@ class Calcite
     [term, result]
   end
 
+  # Not a user's own each_with_index method: only a plain receiver call is the Array iterator.
+  def indexing_source?(node)
+    node.is_a?(Ast::CallNode) && node.name == :each_with_index && own_receiver?(node) && !node.arguments && !node.block && !node.safe_navigation?
+  end
+
   # Not other indexed iterators: only map, whose result is an Array.
   # Not a computed offset: only a literal keeps the start provably an integer.
-  def indexed_map(n, args, env)
+  def indexed_map(n, args, env, first = :map)
     source = n.receiver
-    # Not each_with_index alone: only its map, which is map.with_index from 0, so no offset argument.
-    first = n.name == :with_index ? :map : :each_with_index
     ok = source.is_a?(Ast::CallNode) && source.name == first && source.receiver && !source.arguments && !source.block &&
-         !source.safe_navigation? && n.block.is_a?(Ast::BlockNode) && args.size <= (n.name == :with_index ? 1 : 0)
-    fail_at(n, "expected map.with_index or each_with_index.map with a block") unless ok
+         !source.safe_navigation? && n.block.is_a?(Ast::BlockNode) && args.size <= 1
+    fail_at(n, "expected map.with_index with a block") unless ok
     offset = args.empty? ? 0 : literal_value(args.first)
     fail_at(n, "expected an integer literal offset") unless offset
     list = expect(source.receiver, env, INTS)
@@ -1320,7 +1323,8 @@ class Calcite
       fail_at(n, "expected one initial value and a block") unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.one?
       return array_fold(n, args.first, env)
     end
-    return indexed_map(n, args, env) if n.block && (n.name == :with_index || (n.name == :map && n.receiver.is_a?(Ast::CallNode) && n.receiver.name == :each_with_index))
+    return indexed_map(n, args, env) if n.block && n.name == :with_index
+    return indexed_map(n, args, env, :each_with_index) if n.name == :map && args.empty? && n.block.is_a?(Ast::BlockNode) && indexing_source?(n.receiver)
     fail_at(n, "each_cons(2) must be followed by a block call or to_a") if n.name == :each_cons && own_receiver?(n)
     fail_at(n, "zip must be followed by a block call or to_a") if n.name == :zip && own_receiver?(n)
     if !n.block && args.empty? && %i[to_a sum].include?(n.name) && range_call?(n.receiver)

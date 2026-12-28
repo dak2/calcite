@@ -104,4 +104,5 @@ theorem triangle_empty : triangle 0 = [] := by decide
 theorem repeated_steps_example : repeated_steps 3 = [0, 0, 1, 1, 2, 2] := by decide
 
 theorem indexed_products_example : indexed_products [5, 6, 7] = [0, 6, 14] := by decide
+theorem indexed_gaps_example : indexed_gaps [5, 6, 7] = [5, 5, 5] := by decide
 theorem indexed_total_example : indexed_total [5, 6, 7] = 21 := by decide

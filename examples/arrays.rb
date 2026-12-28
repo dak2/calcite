@@ -218,6 +218,11 @@ def indexed_products(xs)
   xs.each_with_index.map { |x, i| x * i }
 end
 
+#: (Array[Integer]) -> Array[Integer]
+def indexed_gaps(xs)
+  xs.each_with_index.map { |x, i| x - i }
+end
+
 #: (Array[Integer]) -> Integer
 def indexed_total(xs)
   xs.each_with_index.map { |x, i| x + i }.sum
