@@ -20,9 +20,15 @@ class Calcite
   NULLABLE = [OPTION, NIL].freeze
   # Not in NULLABLE: an integer and a pair meet nil as different Options.
   PAIR_OPTION = "Option (#{PAIR})".freeze
+  # Not a pair of strings or an Int × String: only a name with a number is a signature type so far.
+  STRING_INT_PAIR = "#{STRING} × #{INT}".freeze
+  STRING_INT_PAIRS = "List (#{STRING_INT_PAIR})".freeze
+  STRING_INT_OPTION = "Option (#{STRING_INT_PAIR})".freeze
   TYPES = { "Integer" => INT, "bool" => BOOL, "String" => STRING, "Array[Integer]" => INTS,
             "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
-            "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS }.freeze
+            "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS,
+            "[String, Integer]" => STRING_INT_PAIR, "Array[[String, Integer]]" => STRING_INT_PAIRS,
+            "[String, Integer]?" => STRING_INT_OPTION }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
   # Not TYPES minus the rest: a new signature type would widen what inference may guess.
   DOMAIN = [INT, BOOL, STRING, INTS].freeze
@@ -34,14 +40,13 @@ class Calcite
   ELEMENT_DEFAULTS = { INT => "0".freeze, PAIR => "(0, 0)".freeze, STRING => '""'.freeze }.freeze
   LISTS = { INT => INTS, STRING => STRINGS, PAIR => PAIRS }.freeze
 
-  # Not parsed from text: the pairs are listed once, here, and a lookup of anything else, such as a partition or a nested list, is nil.
+  # Not parsed from text: the pairs are listed once, here. pair_parts and pair_list? answer nil for anything else, such as a partition or a nested list; option_of and pair_default raise on an unknown pair.
   # Not Int × String yet: no operation needs it.
-  STRING_INT_PAIR = "#{STRING} × #{INT}".freeze
   STRING_PAIR = "#{STRING} × #{STRING}".freeze
   PairInfo = Data.define(:parts, :list, :option, :default)
   PAIR_INFO = {
     PAIR => PairInfo.new([INT, INT].freeze, PAIRS, PAIR_OPTION, "(0, 0)".freeze),
-    STRING_INT_PAIR => PairInfo.new([STRING, INT].freeze, "List (#{STRING_INT_PAIR})".freeze, "Option (#{STRING_INT_PAIR})".freeze, '("", 0)'.freeze),
+    STRING_INT_PAIR => PairInfo.new([STRING, INT].freeze, STRING_INT_PAIRS, STRING_INT_OPTION, '("", 0)'.freeze),
     STRING_PAIR => PairInfo.new([STRING, STRING].freeze, "List (#{STRING_PAIR})".freeze, "Option (#{STRING_PAIR})".freeze, '("", "")'.freeze)
   }.freeze
 
@@ -53,6 +58,11 @@ class Calcite
     def option_of(pair) = PAIR_INFO.fetch(pair).option
 
     def pair_default(pair) = PAIR_INFO.fetch(pair).default
+
+    # Not a second table: the pair of an option type is found in the one registry too.
+    def pair_of_option(option) = PAIR_INFO.keys.find { |pair| PAIR_INFO[pair].option == option }
+
+    def pair_option?(type) = !pair_of_option(type).nil?
 
     # Not a second table: the pair of a list type is found in the one registry.
     def pair_of_list(list) = PAIR_INFO.keys.find { |pair| PAIR_INFO[pair].list == list }

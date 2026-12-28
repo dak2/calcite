@@ -221,7 +221,7 @@ class Calcite
                  equal_types(n, receiver, arg_types.first)
                  receiver
                when :nil?
-                 fail_at(n, "expected an Integer? or [Integer, Integer]? value. Supply a signature with --rbs FILE") unless [OPTION, PAIR_OPTION].include?(receiver)
+                 fail_at(n, "expected an Integer? or [Integer, Integer]? value. Supply a signature with --rbs FILE") unless receiver == OPTION || pair_option?(receiver)
                  BOOL
                when :include?
                  # Not a new row: an unknown receiver stays a String or integer array, so no signature changes.

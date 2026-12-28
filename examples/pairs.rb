@@ -174,3 +174,56 @@ end
 def steps(xs)
   xs.each_cons(2).map { |a, b| [a, b - a] }
 end
+
+def entry_name(entry)
+  entry[0]
+end
+
+def entry_age(entry)
+  entry[1]
+end
+
+def roster(names, ages)
+  names.size == ages.size ? names.zip(ages).to_a : []
+end
+
+def roster_size(names, ages)
+  names.size == ages.size ? names.zip(ages).to_a.size : 0
+end
+
+def roster_total(entries)
+  entries.sum { |name, age| name.size + age }
+end
+
+def first_entry_name(entries)
+  entries.empty? ? "" : entries.first[0]
+end
+
+def last_entry_age(entries)
+  entries.empty? ? 0 : entries.last[1]
+end
+
+def entry_name_at(entries, i)
+  i >= 0 && i < entries.size ? entries[i][0] : "?"
+end
+
+def eldest(entries)
+  entries.max_by { |name, age| age }
+end
+
+def eldest_name(entries)
+  entry = entries.max_by { |name, age| age }
+  entry.nil? ? "" : entry[0]
+end
+
+def adults(entries)
+  entries.select { |name, age| age >= 18 }
+end
+
+def kept_entry(entry, n)
+  while n > 0
+    entry = entry
+    n -= 1
+  end
+  entry
+end
