@@ -296,8 +296,14 @@ class Calcite
                    list
                  end
                when :sort, :uniq
-                 equal_types(n, receiver, INTS)
-                 INTS
+                 # Not an open receiver: a `[]` still defaults to integers, as before.
+                 if settled(receiver) == STRINGS
+                   constrain(n, operands, [[STRINGS]])
+                   STRINGS
+                 else
+                   equal_types(n, receiver, INTS)
+                   INTS
+                 end
                when :any?
                  # Not an identity test: a `[]` receiver is still a variable here.
                  constrain(n, operands, [[INTS], [PAIRS], [STRINGS]])
