@@ -370,6 +370,28 @@ def repeated(name, count)
   names
 end
 
+#: (Array[String], String) -> Array[String]
+def with_name(names, name)
+  all = names + []
+  all << name
+  all
+end
+
+#: (String, Integer) -> Array[String]
+def pushed(name, count)
+  names = []
+  count.times { names << name }
+  names
+end
+
+#: (Array[String]) -> Array[String]
+def bracketed(names)
+  list = ["["]
+  list += names
+  list << "]"
+  list
+end
+
 #: (Array[String]) -> String
 def concatenated(names)
   i = 0

@@ -63,6 +63,25 @@ end
 named = "#: ([String, Integer]?) -> Integer\ndef f(p); p.nil? ? 0 : p[1]; end"
 narrowed = Calcite.from_source(named).definitions
 check(narrowed.include?("(if (Option.isNone v_p) then (0 : Int) else ((Option.getD v_p (\"\", 0))).2)"), narrowed)
+# Not a new semantics: `<<` and `+=` on a string array are the rebinding `names = names + x`, so the Lean text is identical.
+append_forms = ["r << x", "r += [x]", "r = r + [x]"].map do |stmt|
+  Calcite.from_source("#: (Array[String], String) -> Array[String]\ndef f(a, x)\n  r = a + []\n  #{stmt}\n  r\nend\n").definitions
+end
+check(append_forms.uniq.size == 1 && append_forms.first.include?("(let v_r := (v_r ++ ([v_x] : List String)); v_r)"), append_forms.first)
+joined_forms = ["r += a", "r = r + a"].map do |stmt|
+  Calcite.from_source("#: (Array[String]) -> Array[String]\ndef f(a)\n  r = [\"s\"]\n  #{stmt}\n  r\nend\n").definitions
+end
+check(joined_forms.uniq.size == 1 && joined_forms.first.include?("(v_r ++ v_a)"), joined_forms.first)
+looped = ["r << x", "r = r + [x]"].map do |stmt|
+  Calcite.from_source("#: (String, Integer) -> Array[String]\ndef f(x, n)\n  r = []\n  n.times { #{stmt} }\n  r\nend\n").definitions
+end
+check(looped.uniq.size == 1, looped.first)
+empty_plus = Calcite.from_source("#: (String) -> Array[String]\ndef f(x)\n  r = []\n  r += [x]\n  r\nend\n").definitions
+check(empty_plus.include?("(v_r ++ ([v_x] : List String))"), empty_plus)
+fresh_copy = Calcite.from_source("#: (Array[String], String) -> Array[String]\ndef f(a, x)\n  r = a.first(1)\n  r << x\n  r\nend\n").definitions
+check(fresh_copy.include?("(v_r ++ ([v_x] : List String))"), fresh_copy)
+open_form = Calcite.from_source("def f(n)\n  r = []\n  r << \"a\"\n  r.size + n\nend\n").definitions
+check(open_form.include?("(v_r ++ ([\"a\"] : List String))"), open_form)
 # Not a partial guard: every pair block, alias included, over either named zip needs the size guard, and compiles with it.
 zip_kinds = { "names and numbers" => ["(Array[String], Array[Integer])", "ns.zip(xs)", "a", "a > 0", "a", "p[1]"],
               "two strings" => ["(Array[String], Array[String])", "ns.zip(xs)", "n.size + a.size", "n == a", "n.size", "p[1].size"] }
@@ -766,7 +785,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, concatenated: wlists.product, name_or_unknown: wlists.product((-6..6).to_a), top_two: wlists.product, bottom_two: wlists.product, head_names: wlists.product((-1..9).to_a), tail_names: wlists.product((-1..9).to_a), total_chars_weighted: wlists.product(ilists), name_scores: wlists.product(ilists), long_names_count: wlists.product(ilists), all_named_ages?: wlists.product(ilists), some_named_age?: wlists.product(ilists), no_named_age?: wlists.product(ilists), known_name?: wlists.product(["a", "", "x", "ab", "b", "é"]), name_count: wlists.product(["a", "", "x", "ab", "b"]), name_position: wlists.product(["a", "", "x", "ab", "cab", "b"]), name_slot: wlists.product(["a", "", "x", "ab", "cab", "b"]), after_first: wlists.product, first_three: wlists.product, take_names: wlists.product((-1..5).to_a), drop_names: wlists.product((-1..5).to_a), appended: wlists.product(texts), sorted_names: wlists.product, distinct_first: wlists.product, distinct_names: wlists.product, alphabetical_first: wlists.product, repeated: texts.product((-1..3).to_a), pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, concatenated: wlists.product, name_or_unknown: wlists.product((-6..6).to_a), top_two: wlists.product, bottom_two: wlists.product, head_names: wlists.product((-1..9).to_a), tail_names: wlists.product((-1..9).to_a), total_chars_weighted: wlists.product(ilists), name_scores: wlists.product(ilists), long_names_count: wlists.product(ilists), all_named_ages?: wlists.product(ilists), some_named_age?: wlists.product(ilists), no_named_age?: wlists.product(ilists), known_name?: wlists.product(["a", "", "x", "ab", "b", "é"]), name_count: wlists.product(["a", "", "x", "ab", "b"]), name_position: wlists.product(["a", "", "x", "ab", "cab", "b"]), name_slot: wlists.product(["a", "", "x", "ab", "cab", "b"]), after_first: wlists.product, first_three: wlists.product, take_names: wlists.product((-1..5).to_a), drop_names: wlists.product((-1..5).to_a), appended: wlists.product(texts), sorted_names: wlists.product, distinct_first: wlists.product, distinct_names: wlists.product, alphabetical_first: wlists.product, repeated: texts.product((-1..3).to_a), pushed: texts.product((-1..3).to_a), with_name: wlists.product(texts), bracketed: wlists.product, pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,

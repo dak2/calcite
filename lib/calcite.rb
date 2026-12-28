@@ -3,11 +3,13 @@ require_relative "calcite/types"
 require_relative "calcite/inference"
 require_relative "calcite/comparison"
 require_relative "calcite/signatures"
+require_relative "calcite/appends"
 
 class Calcite
   include Types
   include Inference
   include Signatures
+  include Appends
 
   class Error < StandardError; end
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
@@ -36,6 +38,7 @@ class Calcite
         fail_at(node, "expected unique snake_case name")
       end
       @pending[node.name] = node
+      rewrite_appends(node) if node.body.is_a?(Ast::StatementsNode)
     end
     @annotations = @pending.transform_values { |node| annotations(node) }
     read_rbs(input.rbs) if input.rbs
@@ -306,9 +309,16 @@ class Calcite
   end
 
   def write_value(n, env)
+    return expression(plus_call(n), env) if n.is_a?(Ast::LocalVariableOperatorWriteNode) && n.binary_operator == :+ &&
+                                            (n.value.is_a?(Ast::ArrayNode) || settled(env[n.name]) == STRINGS)
+
     value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
     fail_at(n, "expected `a, b = xs.partition { ... }`") if type == PARTITION
+    if n.fields["appended"]
+      constrain(n, [type], [[STRINGS]]) if @constraints && type.is_a?(Array)
+      fail_at(n, "expected << on a string array") unless resolved(type) == STRINGS
+    end
     return [value, type] unless n.is_a?(Ast::LocalVariableOperatorWriteNode)
     op = n.binary_operator
     fail_at(n, "expected +=, -= or *= on integers") unless env.key?(n.name) && %i[+ - *].include?(op)
@@ -316,6 +326,13 @@ class Calcite
     equal_types(n, current_type, INT)
     equal_types(n, type, INT)
     ["(#{current} #{op} #{value})", type]
+  end
+
+  # Not a second rule: `names += x` is `names = names + x`, so it takes the same typing and guards.
+  def plus_call(n)
+    read = Ast.build("LocalVariableReadNode", n.line, n.column, { "name" => n.name })
+    Ast.build("CallNode", n.line, n.column, { "name" => :+, "receiver" => read,
+                                              "arguments" => Ast.build("ArgumentsNode", n.line, n.column, { "arguments" => [n.value] }) })
   end
 
   # A loop becomes a tail-recursive helper over every local in scope. It returns
