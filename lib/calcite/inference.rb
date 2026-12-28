@@ -266,7 +266,8 @@ class Calcite
                when :fetch
                  fail_at(n, "expected two arguments") unless args.size == 2
                  # Not a new guess: an array of strings only when the receiver is already known to be one.
-                 if settled(receiver) == STRINGS
+                 # Not a variable default: only a string literal is certain, so no program main accepts changes.
+                 if settled(receiver) == STRINGS || (open_list?(receiver) && args.last.is_a?(Ast::StringNode))
                    constrain(n, operands, [[STRINGS, INT, STRING]])
                    STRING
                  else
