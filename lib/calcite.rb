@@ -1062,6 +1062,8 @@ class Calcite
   # Not 2**63 for results: Ruby raises ArgumentError once a repeated or collected array is too big.
   def list_count(arg, env, limit: 2**63)
     return arg.value.to_s if arg.is_a?(Ast::IntegerNode) && arg.value >= 0 && arg.value < limit
+    # Not the guard error first: the count's own error is more specific, and an accepted count compiles the same.
+    expect(arg, env, INT) unless arg.is_a?(Ast::LocalVariableReadNode)
     # Not a loop test: it proves a read in bounds, and a count would size the output.
     unless arg.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonnegative, arg.name]) && !@loop_held&.include?([:nonnegative, arg.name])
       fail_at(arg, "expected a count proved nonnegative by a guard")

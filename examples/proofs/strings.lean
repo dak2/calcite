@@ -109,3 +109,7 @@ theorem after_first_example : after_first ["a", "b"] = ["b"] := by decide
 theorem first_three_length (names : List String) : (first_three names).length <= 3 := by
   simp [first_three]
   omega
+
+theorem name_slot_example : name_slot ["a", "b"] "b" = 1 := by decide
+theorem take_names_example : take_names ["a", "b", "c"] 2 = ["a", "b"] := by decide
+theorem drop_names_example : drop_names ["a", "b", "c"] 2 = ["c"] := by decide

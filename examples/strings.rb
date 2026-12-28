@@ -431,3 +431,19 @@ end
 def first_three(names)
   names.take(3)
 end
+
+#: (Array[String], String) -> Integer
+def name_slot(names, name)
+  i = names.find_index(name)
+  i.nil? ? -1 : i
+end
+
+#: (Array[String], Integer) -> Array[String]
+def take_names(names, n)
+  n >= 0 ? names.take(n) : []
+end
+
+#: (Array[String], Integer) -> Array[String]
+def drop_names(names, n)
+  n >= 0 ? names.drop(n) : []
+end
