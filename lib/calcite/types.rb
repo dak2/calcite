@@ -9,7 +9,7 @@ class Calcite
   # Not a Lean string: a table is not an Array, though Lean prints both alike. See lean_text.
   TABLE = "Table".freeze
   # Not in DOMAIN: inference never guesses a pair. A signature must say so.
-  PAIR = "#{INT} × #{INT}".freeze # Not pair_of: the helpers live in Types, below.
+  PAIR = "#{INT} × #{INT}".freeze
   # Not in DOMAIN: inference never guesses it. A signature, or a map block that builds pairs, says so.
   PAIRS = "List (#{PAIR})".freeze
   # Not a stored value: a local or result is rejected, so it is only consumed or compared in place.
@@ -24,7 +24,8 @@ class Calcite
             "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
             "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
-  DOMAIN = TYPES.values - [OPTION, PAIR, PAIRS, PAIR_OPTION, STRINGS]
+  # Not TYPES minus the rest: a new signature type would widen what inference may guess.
+  DOMAIN = [INT, BOOL, STRING, INTS].freeze
   # Not only TYPES: a partition or a table has no signature type but still joins its own kind.
   EQUATABLE = (TYPES.values + [PARTITION, TABLE]).freeze
   # Not a lookup by prefix: only these arrays have elements the compiler can read back.
@@ -33,30 +34,27 @@ class Calcite
   ELEMENT_DEFAULTS = { INT => "0", PAIR => "(0, 0)", STRING => '""' }.freeze
   LISTS = { INT => INTS, STRING => STRINGS, PAIR => PAIRS }.freeze
 
+  # Not parsed from text: the pairs are listed once, and a lookup of anything else, such as a partition or a nested list, is nil.
+  STRING_INT_PAIR = "#{STRING} × #{INT}".freeze
+  STRING_PAIR = "#{STRING} × #{STRING}".freeze
+  PAIR_PARTS = { PAIR => [INT, INT].freeze, STRING_INT_PAIR => [STRING, INT].freeze, STRING_PAIR => [STRING, STRING].freeze }.freeze
+  PAIR_LISTS = { PAIR => PAIRS, STRING_INT_PAIR => "List (#{STRING_INT_PAIR})".freeze, STRING_PAIR => "List (#{STRING_PAIR})".freeze }.freeze
+  PAIR_ELEMENTS = { PAIRS => PAIR, PAIR_LISTS[STRING_INT_PAIR] => STRING_INT_PAIR, PAIR_LISTS[STRING_PAIR] => STRING_PAIR }.freeze
+
   module Types
     private
 
-    # Not a parser: a pair is exactly `Int` or `String` twice, so partitions and nested lists never match.
-    def pair_parts(type)
-      return nil unless type.is_a?(String) && type.include?(" × ")
-
-      parts = type.split(" × ", 2)
-      parts if parts.all? { |part| [INT, STRING].include?(part) }
-    end
-
-    def pair_of(left, right) = "#{left} × #{right}"
-
-    def pairs_of(pair) = "List (#{pair})"
+    def pair_parts(type) = PAIR_PARTS[type]
 
     def option_of(pair) = "Option (#{pair})"
 
-    def pair_list?(type) = type.is_a?(String) && type.start_with?("List (") && type.end_with?(")") && !pair_parts(type[6..-2]).nil?
+    def pair_list?(type) = PAIR_ELEMENTS.key?(type)
 
     def pair_default(pair) = "(#{pair_parts(pair).map { |part| ELEMENT_DEFAULTS.fetch(part) }.join(", ")})"
 
-    def element_type(list) = ELEMENTS[list] || (pair_list?(list) ? list[6..-2] : nil)
+    def element_type(list) = ELEMENTS[list] || PAIR_ELEMENTS[list]
 
-    def list_of(element) = LISTS[element] || (pair_parts(element) ? pairs_of(element) : nil)
+    def list_of(element) = LISTS[element] || PAIR_LISTS[element]
 
     # Not the tag itself: only a table has a tag that is not its Lean type.
     def lean_text(type) = type == TABLE ? PAIRS : type
