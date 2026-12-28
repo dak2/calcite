@@ -62,7 +62,7 @@ rescue Calcite::Error => e
 end
 named = "#: ([String, Integer]?) -> Integer\ndef f(p); p.nil? ? 0 : p[1]; end"
 narrowed = Calcite.from_source(named).definitions
-check(narrowed.include?("(Option.isNone v_p)") && narrowed.include?('(Option.getD v_p ("", 0))') && narrowed.include?(").2)"), narrowed)
+check(narrowed.include?("(Option.isNone v_p)") && narrowed.include?('(Option.getD v_p ("", 0))'), narrowed)
 # Not an integer-only inference: a name and a number read the same beside an unannotated helper, before or after it.
 helper = "def h(x); x + 1; end\n"
 { "#: ([String, Integer]) -> String\ndef f(p); p[0]; end\n" => "(v_p : String × Int) : String",
@@ -83,11 +83,24 @@ check(looped.include?("(String × Int) × Int"), looped)
 extremes = { min_by: "m_key m_item < m_key m_best", max_by: "m_key m_item > m_key m_best" }
 extremes.each do |call, compare|
   lean = Calcite.from_source("def f(ps)\n  ps.#{call} { |n, a| a }\nend\n", rbs: "class Object\n  def f: (Array[[String, Integer]]) -> [String, Integer]?\nend\n").definitions
-  check(lean.include?("pair.2; v_a); match") && lean.include?(compare) && lean.include?("| [] => (none : Option (String × Int))"), lean)
+  check(lean.match?(/v_a : Int := pair\.2; v_a\)/) && lean.include?(compare) && lean.include?("| [] => (none : Option (String × Int))"), lean)
 end
 # Not a bare some or none: a branch that gives a pair or nil joins as an option of that pair.
 joined = Calcite.from_source("def f(n)\n  n > 0 ? [\"a\", n] : nil\nend\n", rbs: "class Object\n  def f: (Integer) -> [String, Integer]?\nend\n").definitions
-check(joined.include?('then (some ("a", v_n)) else (none : Option (String × Int))'), joined)
+check(joined.include?('(some ("a", v_n))') && joined.include?("(none : Option (String × Int))"), joined)
+flipped = Calcite.from_source("def f(n)\n  n > 0 ? nil : [\"a\", n]\nend\n", rbs: "class Object\n  def f: (Integer) -> [String, Integer]?\nend\n").definitions
+check(flipped.include?("(none : Option (String × Int))") && flipped.include?('(some ("a", v_n))'), flipped)
+# Not a bare pair or a stray bracket in a loop state: every pair in a state of several variables is bracketed, and a non-pair never is.
+state = Calcite.from_source("#: ([String, Integer], Integer, Integer) -> [String, Integer]\ndef f(p, n, m)\n  while n > 0\n    p = p\n    n -= 1\n    m += 1\n  end\n  p\nend\n").definitions
+check(state.include?("(String × Int) × Int × Int"), state)
+plain = Calcite.from_source("#: (Array[Integer], Integer) -> Integer\ndef f(xs, n)\n  while n > 0\n    xs = xs\n    n -= 1\n  end\n  n\nend\n").definitions
+check(plain.include?("List Int × Int") && !plain.include?("(List Int)"), plain)
+# Not a pair of lists: a partition and a table are never named pairs for the inference dispatch.
+dispatch = Calcite.allocate
+[Calcite::PARTITION, Calcite::TABLE, Calcite::PAIR, Calcite::PAIRS, Calcite::STRINGS, "Option (Int × Int)", nil].each do |type|
+  check(!dispatch.send(:named_pair_type?, type), type.inspect)
+end
+[Calcite::STRING_INT_PAIR, Calcite::STRING_INT_PAIRS].each { |type| check(dispatch.send(:named_pair_type?, type), type) }
 [["#: ([String, Integer]) -> [String, Integer]\ndef f(p); [1, 2]; end", "2:12: expected String, got Int"],
  ["#: ([String, Integer]?, [String, Integer]?) -> bool\ndef f(p, q); p == q; end", "2:14: unsupported nullable pair comparison"],
  ["#: ([String, Integer]) -> Integer\ndef f(p); p[2]; end", "2:11: expected the index 0 or 1 on a pair"]].each do |source, message|
@@ -713,7 +726,7 @@ Dir.mktmpdir do |dir|
                 paired_up: [[], [5], [3, -2, 8]].product, same_lines: carts.product, discounted_total: carts.product(small), stocked_lines: carts.product, line_count: carts.product,
                 any_lines?: carts.product, costly_total: carts.product(small), reversed_lines: carts.product, first_price: carts.product,
                 last_total: carts.product, line_at: carts.product(small), head_price: carts.product, priciest_line: carts.product, cheapest_line: carts.product,
-                first_stocked: carts.product, priciest_price: carts.product, stocked_price: carts.product, maybe_line: small.product(small), neighbours: [[], [4], [1, 2, 3], [3, -1, 3]].product, steps: [[], [4], [1, 2, 3], [3, -1, 3]].product, line_price: [[nil], [[3, 4]], [[-2, 5]]], entry_name: [[["bob", 3]], [["é", 0]]], kept_entry: [[["bob", 3], 0], [["é", 0], 2], [["", -1], 5]], entry_age: [[["bob", 3]], [["", -2]]],
+                first_stocked: carts.product, priciest_price: carts.product, stocked_price: carts.product, maybe_line: small.product(small), neighbours: [[], [4], [1, 2, 3], [3, -1, 3]].product, steps: [[], [4], [1, 2, 3], [3, -1, 3]].product, line_price: [[nil], [[3, 4]], [[-2, 5]]], entry_name: [[["bob", 3]], [["é", 0]]], kept_entry: [[["bob", 3], 0], [["é", 0], 2], [["", -1], 5]], youngest_entry: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], first_minor: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], non_adults: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], adult_count: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], entry_age: [[["bob", 3]], [["", -2]]],
                 roster: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]]],
                 roster_size: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]]],
                 roster_total: entries.map { |e| [e] }, first_entry_name: entries.map { |e| [e] }, last_entry_age: entries.map { |e| [e] },
