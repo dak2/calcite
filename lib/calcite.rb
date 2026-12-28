@@ -1219,18 +1219,22 @@ class Calcite
   # Not v_ names for the fold binders: the key may read a user local with that name.
   # Not <= or >=: a tie must keep the earlier element, as Ruby does.
   def extreme_by(n, list, param, body)
-    cmp = n.name == :min_by ? "<" : ">"
     # Not the key twice: the step would copy it per use, so nested min_by doubles at every level.
-    key = "(fun (#{param} : Int) => #{body})"
-    step = "(fun (m_best : Int) (m_item : Int) => if (decide (m_key m_item #{cmp} m_key m_best)) then m_item else m_best)"
-    "(let m_key := #{key}; match #{list} with | [] => (none : Option Int) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))"
+    extreme_fold(n, list, INT, "(fun (#{param} : Int) => #{body})")[0]
+  end
+
+  # Not a key recomputed for the best so far: the fold carries it, so each element's key is computed once.
+  def extreme_fold(n, list, element, key)
+    cmp = n.name == :min_by ? "<" : ">"
+    step = "(fun (m_best : (#{element}) × Int) (m_item : #{element}) => let m_next := m_key m_item; if (decide (m_next #{cmp} m_best.2)) then (m_item, m_next) else m_best)"
+    option = element == INT ? "Option Int" : option_of(element)
+    none = "(none : #{option})"
+    ["(let m_key := #{key}; match #{list} with | [] => #{none} | m_head :: m_rest => some (List.foldl #{step} (m_head, m_key m_head) m_rest).1)", option]
   end
 
   # Not <= or >=: a tie keeps the earlier pair, as Ruby does.
   def extreme_pairs(n, list, key, pair)
-    cmp = n.name == :min_by ? "<" : ">"
-    step = "(fun (m_best : #{pair}) (m_item : #{pair}) => if (decide (m_key m_item #{cmp} m_key m_best)) then m_item else m_best)"
-    ["(let m_key := #{key}; match #{list} with | [] => (none : #{option_of(pair)}) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))", option_of(pair)]
+    extreme_fold(n, list, pair, key)
   end
 
   # Not List.diff or Array.inter: element order and duplicates must match Ruby (first occurrences, left order).

@@ -120,7 +120,7 @@ positive = "(decide (v_a > (0 : Int)))"
 end
 { "min_by" => "<", "max_by" => ">" }.each do |call, compare|
   lean = Calcite.from_source("#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).#{call} { |n, a| a }.nil? ? 0 : 1 : 0\nend\n").definitions
-  check(lean.include?("then m_item else m_best") && lean.include?("(decide (m_key m_item #{compare} m_key m_best))") && lean.include?("match #{zipped} with"), lean)
+  check(lean.include?("then (m_item, m_next) else m_best") && lean.include?("(decide (m_next #{compare} m_best.2))") && lean.include?("match #{zipped} with"), lean)
 end
 # Not an accident: a map block over names and numbers may build integer pairs, as a map over integers does, but never name and number pairs.
 built = Calcite.from_source("def f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).map { |n, a| [a, a + 1] } : []\nend\n", rbs: "class Object\n  def f: (Array[String], Array[Integer]) -> Array[[Integer, Integer]]\nend\n").definitions
@@ -173,7 +173,10 @@ end
 looped = Calcite.from_source("#: ([String, Integer], Integer) -> [String, Integer]\ndef f(p, n)\n  while n > 0\n    p = p\n    n -= 1\n  end\n  p\nend\n").definitions
 check(looped.include?("(String × Int) × Int"), looped)
 # Not an integer key or a later tie: the extreme of name and number pairs compares the number, and a tie keeps the first.
-extremes = { min_by: "m_key m_item < m_key m_best", max_by: "m_key m_item > m_key m_best" }
+# Not a recomputed best key: the key function is applied once per element and once to the head.
+keyed = Calcite.from_source("def f(xs)\n  xs.min_by { |x| x * x }\nend\n", rbs: "class Object\n  def f: (Array[Integer]) -> Integer?\nend\n").definitions
+check(keyed.scan("m_key m_").size == 2 && keyed.include?("(m_head, m_key m_head)") && keyed.include?("m_best.2"), keyed)
+extremes = { min_by: "m_next < m_best.2", max_by: "m_next > m_best.2" }
 extremes.each do |call, compare|
   lean = Calcite.from_source("def f(ps)\n  ps.#{call} { |n, a| a }\nend\n", rbs: "class Object\n  def f: (Array[[String, Integer]]) -> [String, Integer]?\nend\n").definitions
   check(lean.match?(/v_a : Int := pair\.2; v_a\)/) && lean.include?(compare) && lean.include?("| [] => (none : Option (String × Int))"), lean)
