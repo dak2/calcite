@@ -47,7 +47,7 @@ check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
 own_index = Calcite.from_source("def each_with_index(xs); xs; end\ndef f(xs); each_with_index(xs).map { |x| x + 1 }; end").definitions
 check(own_index.include?("«each_with_index»"), own_index)
 own_self_index = Calcite.from_source("module M\n  def self.each_with_index\n    [5, 6, 7]\n  end\n\n  def self.f\n    self.each_with_index.map { |x| x + 1 }\n  end\nend").definitions
-check(own_self_index.include?("List.map"), own_self_index)
+check(own_self_index.include?("(Rules.«each_with_index»).map"), own_self_index)
 [["def f(xs); xs.each_with_index.with_index { |x, i| x * i }; end", "expected map.with_index with a block"],
  ["def f(xs); xs.each_with_index.map(1) { |x, i| x * i }; end", "unsupported block call"],
  ["def f(xs); xs.each_with_index.map { |x| x }; end", "expected two distinct explicit block parameters"],
