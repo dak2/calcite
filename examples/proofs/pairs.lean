@@ -57,3 +57,17 @@ theorem first_stocked_example : first_stocked [(1, 0), (4, 2), (5, 6)] = some (4
 theorem neighbours_example : neighbours [1, 2, 3] = [(1, 2), (2, 3)] := by decide
 
 theorem neighbours_single : neighbours [4] = [] := by decide
+
+theorem entry_name_example : entry_name ("bob", 3) = "bob" := by decide
+theorem entry_age_example : entry_age ("bob", 3) = 3 := by decide
+theorem roster_example : roster ["a", "b"] [1, 2] = [("a", 1), ("b", 2)] := by decide
+theorem roster_mismatch : roster ["a"] [] = [] := by decide
+theorem roster_size_example : roster_size ["a", "b"] [1, 2] = 2 := by decide
+theorem roster_total_example : roster_total [("ab", 3), ("c", 4)] = 10 := by decide
+theorem first_entry_name_example : first_entry_name [("a", 1), ("b", 2)] = "a" := by decide
+theorem last_entry_age_example : last_entry_age [("a", 1), ("b", 2)] = 2 := by decide
+theorem entry_name_at_example : entry_name_at [("a", 1), ("b", 2)] 1 = "b" := by decide
+theorem entry_name_at_missing : entry_name_at [("a", 1)] 3 = "?" := by decide
+theorem eldest_example : eldest [("a", 1), ("b", 5), ("c", 5)] = some ("b", 5) := by decide
+theorem eldest_name_empty : eldest_name [] = "" := by decide
+theorem adults_example : adults [("a", 17), ("b", 18)] = [("b", 18)] := by decide

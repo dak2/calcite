@@ -39,4 +39,15 @@ class Object
   def line_price: ([Integer, Integer]?) -> Integer
   def neighbours: (Array[Integer]) -> Array[[Integer, Integer]]
   def steps: (Array[Integer]) -> Array[[Integer, Integer]]
+  def entry_name: ([String, Integer]) -> String
+  def entry_age: ([String, Integer]) -> Integer
+  def roster: (Array[String], Array[Integer]) -> Array[[String, Integer]]
+  def roster_size: (Array[String], Array[Integer]) -> Integer
+  def roster_total: (Array[[String, Integer]]) -> Integer
+  def first_entry_name: (Array[[String, Integer]]) -> String
+  def last_entry_age: (Array[[String, Integer]]) -> Integer
+  def entry_name_at: (Array[[String, Integer]], Integer) -> String
+  def eldest: (Array[[String, Integer]]) -> [String, Integer]?
+  def eldest_name: (Array[[String, Integer]]) -> String
+  def adults: (Array[[String, Integer]]) -> Array[[String, Integer]]
 end

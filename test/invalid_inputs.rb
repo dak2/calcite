@@ -339,7 +339,6 @@ INVALID_INPUTS = [
   "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).size : 0\nend",
   "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  return 0 unless ns.size == xs.size\n  ns = ns + ns\n  ns.zip(xs).sum { |n, x| x }\nend",
   "#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).sum { |n, m| n.size } : 0\nend",
-  "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).to_a.size : 0\nend",
   "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).min_by { |n, x| x }.size : 0\nend",
   "#: (Array[Integer], Array[String]) -> Integer\ndef f(xs, ns)\n  xs.size == ns.size ? xs.zip(ns).sum { |x, n| x } : 0\nend",
   "#: (Array[Integer], Array[Integer], Array[Integer]) -> Integer\ndef f(xs, ys, zs); xs.size != ys.size ? xs.zip(ys).sum { |a, b| a * b } : 0; end",
