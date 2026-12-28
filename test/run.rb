@@ -76,6 +76,10 @@ looped = ["r << x", "r = r + [x]"].map do |stmt|
   Calcite.from_source("#: (String, Integer) -> Array[String]\ndef f(x, n)\n  r = []\n  n.times { #{stmt} }\n  r\nend\n").definitions
 end
 check(looped.uniq.size == 1, looped.first)
+empty_plus = Calcite.from_source("#: (String) -> Array[String]\ndef f(x)\n  r = []\n  r += [x]\n  r\nend\n").definitions
+check(empty_plus.include?("(v_r ++ ([v_x] : List String))"), empty_plus)
+fresh_copy = Calcite.from_source("#: (Array[String], String) -> Array[String]\ndef f(a, x)\n  r = a.first(1)\n  r << x\n  r\nend\n").definitions
+check(fresh_copy.include?("(v_r ++ ([v_x] : List String))"), fresh_copy)
 open_form = Calcite.from_source("def f(n)\n  r = []\n  r << \"a\"\n  r.size + n\nend\n").definitions
 check(open_form.include?("(v_r ++ ([\"a\"] : List String))"), open_form)
 # Not a partial guard: every pair block, alias included, over either named zip needs the size guard, and compiles with it.

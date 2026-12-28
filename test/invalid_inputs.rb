@@ -189,6 +189,8 @@ INVALID_INPUTS = [
   "#: (Array[String], Integer) -> Array[String]\ndef f(a, n); a + [n]; end",
   "#: (Array[String], String) -> Array[String]\ndef f(a, x); a + x; end",
   "#: (Array[String], Array[Integer]) -> Array[String]\ndef f(a, b); a + b; end",
+  "#: (Array[String]) -> Array[String]\ndef f(a); r = []; t = a.zip(r); r << \"x\"; a; end",
+  "#: (Array[String]) -> Integer\ndef f(a); r = a.dup; r << \"x\"; r.size; end",
   "#: (Array[String]) -> Array[String]\ndef f(a); r = a; r << \"x\"; r; end",
   "#: (Array[String]) -> Array[String]\ndef f(a); r = []; b = r; r << \"x\"; b; end",
   "#: (Array[String]) -> Array[String]\ndef f(a); r = []; r << \"x\"; g(r); end\ndef g(x); x; end",

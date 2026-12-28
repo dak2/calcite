@@ -309,7 +309,8 @@ class Calcite
   end
 
   def write_value(n, env)
-    return expression(plus_call(n), env) if n.is_a?(Ast::LocalVariableOperatorWriteNode) && n.binary_operator == :+ && settled(env[n.name]) == STRINGS
+    return expression(plus_call(n), env) if n.is_a?(Ast::LocalVariableOperatorWriteNode) && n.binary_operator == :+ &&
+                                            (n.value.is_a?(Ast::ArrayNode) || settled(env[n.name]) == STRINGS)
 
     value, type = expression(n.value, env)
     fail_at(n, "expected a typed value, not nil") if type == NIL
