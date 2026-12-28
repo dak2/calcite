@@ -378,7 +378,7 @@ class Calcite
     state = names.map { |name| local(name) }.join(", ")
     state = "(#{state})" unless names.one?
     # Not a bare pair: `×` is right-associative, so a pair inside the state needs parentheses.
-    type = names.map { |name| env[name] == PAIR && !names.one? ? "(#{PAIR})" : lean_text(env[name]) }.join(" × ")
+    type = names.map { |name| pair_parts(env[name]) && !names.one? ? "(#{env[name]})" : lean_text(env[name]) }.join(" × ")
     again = "(#{namespace}.«#{helper}» #{args})"
     code = "(if #{test} then (#{steps.join(" ")} #{again}) else #{state})"
     @helpers[@current] << Function.new(helper, env, type, code, measure)
@@ -531,6 +531,8 @@ class Calcite
   # Not a guess: a two-element array literal is a pair only where a signature wants one.
   # Not tail: a pair argument must not let a branch assign locals the caller then sees.
   def expect(n, env, type) = coerce(n, expression(n, env, want: type), type)
+
+  def named_pair_type?(type) = type.is_a?(String) && type != PAIR && type != PAIRS && !(pair_parts(type) || pair_of_list(type)).nil?
 
   def pair_literal(n, env, pair = PAIR)
     fail_at(n, "expected two #{pair == PAIR ? "integers" : "components"} for a pair") unless n.elements.size == 2
@@ -1412,7 +1414,8 @@ class Calcite
     split_separator(n, args) if n.name == :split
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
-    return infer_operation(n, type, args, env) if @constraints
+    # Not infer_operation: its rows know only integer pairs, so a name and a number would fail beside an unannotated helper.
+    return infer_operation(n, type, args, env) if @constraints && !named_pair_type?(type)
     return pair_element(n, left, args, type) if pair_parts(type) && n.name == :[]
     if type == STRING
       case n.name

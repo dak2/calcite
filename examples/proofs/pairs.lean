@@ -71,3 +71,6 @@ theorem entry_name_at_missing : entry_name_at [("a", 1)] 3 = "?" := by decide
 theorem eldest_example : eldest [("a", 1), ("b", 5), ("c", 5)] = some ("b", 5) := by decide
 theorem eldest_name_empty : eldest_name [] = "" := by decide
 theorem adults_example : adults [("a", 17), ("b", 18)] = [("b", 18)] := by decide
+
+theorem kept_entry_example : kept_entry ("a", 1) 3 = ("a", 1) := by
+  decide +kernel

@@ -219,3 +219,11 @@ end
 def adults(entries)
   entries.select { |name, age| age >= 18 }
 end
+
+def kept_entry(entry, n)
+  while n > 0
+    entry = entry
+    n -= 1
+  end
+  entry
+end

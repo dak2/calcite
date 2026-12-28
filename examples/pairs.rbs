@@ -50,4 +50,5 @@ class Object
   def eldest: (Array[[String, Integer]]) -> [String, Integer]?
   def eldest_name: (Array[[String, Integer]]) -> String
   def adults: (Array[[String, Integer]]) -> Array[[String, Integer]]
+  def kept_entry: ([String, Integer], Integer) -> [String, Integer]
 end
