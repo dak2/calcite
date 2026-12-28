@@ -289,11 +289,11 @@ class Calcite
   end
 
   # Not a computed index: a pair has exactly the elements 0 and 1.
-  def pair_element(n, left, args)
+  def pair_element(n, left, args, pair)
     index = args.first
     ok = args.size == 1 && index.is_a?(Ast::IntegerNode) && [0, 1].include?(index.value)
     fail_at(n, "expected the index 0 or 1 on a pair") unless ok
-    ["(#{left}).#{index.value + 1}", INT]
+    ["(#{left}).#{index.value + 1}", pair_parts(pair)[index.value]]
   end
 
   # Not left twice: a recursive receiver would be called once per part, so it is bound first.
@@ -734,7 +734,6 @@ class Calcite
     ["(List.zip #{expect(left, env, INTS)} #{expect(right, env, INTS)})", PAIRS]
   end
 
-  NAMED_PAIR = "#{STRING} × #{INT}".freeze
   NAMED_PAIR_BLOCKS = %i[sum map collect count all? any? none?].freeze
 
   def named_zip?(node, env)
@@ -772,7 +771,7 @@ class Calcite
     body = forgetting(names.map(&:name)) { expect(block.body.body.first, scope, expected) }
     bind = "let #{local(names.first.name)} : String := pair.1; let #{local(names.last.name)} : Int := pair.2; "
     list = "(List.zip #{expect(left, env, STRINGS)} #{expect(right, env, INTS)})"
-    term = "(#{list}.#{op} (fun (pair : #{NAMED_PAIR}) => #{bind}#{body}))"
+    term = "(#{list}.#{op} (fun (pair : #{STRING_INT_PAIR}) => #{bind}#{body}))"
     term = "(!#{term})" if n.name == :none?
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
     term = "(List.sum #{term})" if n.name == :sum
@@ -827,7 +826,7 @@ class Calcite
     list_type = settled(list_type)
     return string_block(n, list, env) if list_type == STRINGS
 
-    pairs = list_type == PAIRS
+    pairs = pair_list?(list_type)
     list = coerce(n.receiver, [list, list_type], INTS) unless pairs
     fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
     block = n.block
@@ -850,9 +849,9 @@ class Calcite
       result = PAIRS
     end
     # Not a list of integers: a filter over pairs keeps whole pairs.
-    result = PAIRS if pairs && op == "filter" && result == INTS
-    result = PAIR_OPTION if pairs && PAIR_FINDERS.include?(n.name)
-    return pair_block(n, list, names, env, [op, expected, result]) if pairs
+    result = list_type if pairs && op == "filter" && result == INTS
+    result = option_of(element_type(list_type)) if pairs && PAIR_FINDERS.include?(n.name)
+    return pair_block(n, list, names, env, [op, expected, result], element_type(list_type)) if pairs
     # The parameter shadows a local, so a guard on that local says nothing about it.
     item = block.body.body.first
     code, type = forgetting([param.name]) { expression(item, env.merge(param.name => INT), want: expected) }
@@ -934,22 +933,23 @@ class Calcite
   end
 
   # Not a general pair: a block over an array of pairs takes `|p|` or `|a, b|` and returns an integer or Boolean.
-  def pair_block(n, list, names, env, spec)
+  def pair_block(n, list, names, env, spec, pair)
     op, expected, result = spec
     first = names.first.name
+    left, right = pair_parts(pair)
     if names.one?
-      scope = env.merge(first => PAIR)
+      scope = env.merge(first => pair)
       bind = ""
     else
-      scope = env.merge(first => INT, names.last.name => INT)
-      bind = "let #{local(first)} : Int := pair.1; let #{local(names.last.name)} : Int := pair.2; "
+      scope = env.merge(first => left, names.last.name => right)
+      bind = "let #{local(first)} : #{left} := pair.1; let #{local(names.last.name)} : #{right} := pair.2; "
     end
     body = forgetting(names.map(&:name)) { expect(n.block.body.body.first, scope, expected) }
     param = names.one? ? local(first) : "pair"
     # Not List.partition: reject is filter with the predicate negated.
     body = "(!#{body})" if n.name == :reject
-    return extreme_pairs(n, list, "(fun (#{param} : #{PAIR}) => #{bind}#{body})") if %i[min_by max_by].include?(n.name)
-    term = "(#{list}.#{op} (fun (#{param} : #{PAIR}) => #{bind}#{body}))"
+    return extreme_pairs(n, list, "(fun (#{param} : #{pair}) => #{bind}#{body})", pair) if %i[min_by max_by].include?(n.name)
+    term = "(#{list}.#{op} (fun (#{param} : #{pair}) => #{bind}#{body}))"
     term = "(!#{term})" if n.name == :none?
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
     term = "(List.sum #{term})" if n.name == :sum
@@ -1040,7 +1040,7 @@ class Calcite
              @facts.include?([:nonnegative, index.name]) && @facts.include?([:below, index.name, list.name])
          end
     fail_at(n, "expected an index a guard has shown to be within the list") unless ok
-    ["(List.getD #{left} (#{expect(index, env, INT)}).toNat #{ELEMENT_DEFAULTS.fetch(element)})", element]
+    ["(List.getD #{left} (#{expect(index, env, INT)}).toNat #{ELEMENT_DEFAULTS[element] || pair_default(element)})", element]
   end
 
   def string_end(n, left)
@@ -1049,9 +1049,9 @@ class Calcite
   end
 
   # Not an Option pair: nil has no pair type here, so the guard must prove the array nonempty.
-  def pair_end(n, left)
+  def pair_end(n, left, pair)
     fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
-    ["(#{n.name == :first ? "List.headD" : "List.getLastD"} #{left} (0, 0))", PAIR]
+    ["(#{n.name == :first ? "List.headD" : "List.getLastD"} #{left} #{pair_default(pair)})", pair]
   end
 
   # Not only IntegerNode: parentheses and unary minus fold into a literal in Ruby too.
@@ -1222,10 +1222,10 @@ class Calcite
   end
 
   # Not <= or >=: a tie keeps the earlier pair, as Ruby does.
-  def extreme_pairs(n, list, key)
+  def extreme_pairs(n, list, key, pair)
     cmp = n.name == :min_by ? "<" : ">"
-    step = "(fun (m_best : #{PAIR}) (m_item : #{PAIR}) => if (decide (m_key m_item #{cmp} m_key m_best)) then m_item else m_best)"
-    ["(let m_key := #{key}; match #{list} with | [] => (none : Option (#{PAIR})) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))", PAIR_OPTION]
+    step = "(fun (m_best : #{pair}) (m_item : #{pair}) => if (decide (m_key m_item #{cmp} m_key m_best)) then m_item else m_best)"
+    ["(let m_key := #{key}; match #{list} with | [] => (none : #{option_of(pair)}) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))", option_of(pair)]
   end
 
   # Not List.diff or Array.inter: element order and duplicates must match Ruby (first occurrences, left order).
@@ -1405,7 +1405,7 @@ class Calcite
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     return infer_operation(n, type, args, env) if @constraints
-    return pair_element(n, left, args) if type == PAIR && n.name == :[]
+    return pair_element(n, left, args, type) if pair_parts(type) && n.name == :[]
     if type == STRING
       case n.name
       when :size, :length
@@ -1471,14 +1471,14 @@ class Calcite
         return ["(String.intercalate #{expect(args.first, env, STRING)} #{left})", STRING] if args.size == 1
       end
     end
-    if type == PAIRS
+    if pair_list?(type)
       case n.name
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
       when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
       when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
       when :reverse then return ["(List.reverse #{left})", type] if args.empty?
-      when :first, :last then return pair_end(n, left) if args.empty?
-      when :[] then return list_index(n, left, args.first, env, PAIR) if args.size == 1
+      when :first, :last then return pair_end(n, left, element_type(type)) if args.empty?
+      when :[] then return list_index(n, left, args.first, env, element_type(type)) if args.size == 1
       end
     end
     if type == INTS

@@ -22,6 +22,29 @@ inferred = Calcite.from_source(<<~RUBY).definitions
     "Hello " + person
   end
 RUBY
+
+# Not parsed text: the pair registry lists exactly these pairs, and anything else is not a pair.
+types = Calcite.allocate
+pair_rows = { "Int × Int" => [%w[Int Int], "List (Int × Int)", "Option (Int × Int)", "(0, 0)"],
+              "String × Int" => [%w[String Int], "List (String × Int)", "Option (String × Int)", '("", 0)'],
+              "String × String" => [%w[String String], "List (String × String)", "Option (String × String)", '("", "")'] }
+check(Calcite::PAIR_INFO.keys == pair_rows.keys, Calcite::PAIR_INFO.keys.inspect)
+pair_rows.each do |pair, (parts, list, option, default)|
+  check(types.send(:pair_parts, pair) == parts, pair)
+  check(types.send(:list_of, pair) == list && types.send(:element_type, list) == pair, list)
+  check(types.send(:pair_list?, list) && !types.send(:pair_list?, pair), list)
+  check(types.send(:option_of, pair) == option && types.send(:pair_default, pair) == default, pair)
+  check(default == "(#{parts.map { |part| Calcite::ELEMENT_DEFAULTS.fetch(part) }.join(", ")})", pair)
+end
+["Int × String", Calcite::PARTITION, Calcite::TABLE, "List (Int × Int)", "List Int", "Option (Int × Int)", " Int × Int", "Int × Int × Int", nil].each do |type|
+  check(types.send(:pair_parts, type).nil?, type.inspect)
+end
+["List (Int × String)", "List (List Int × List Int)", "List (Int × Int) ", Calcite::TABLE, Calcite::PARTITION].each do |type|
+  check(!types.send(:pair_list?, type) && types.send(:element_type, type).nil?, type)
+end
+check(Calcite::DOMAIN == ["Int", "Bool", "String", "List Int"], Calcite::DOMAIN.inspect)
+check(Calcite::PAIR_INFO.frozen? && Calcite::PAIR_INFO.values.all? { |row| row.parts.frozen? && row.default.frozen? && row.list.frozen? }, "registry is frozen")
+check(Calcite::ELEMENT_DEFAULTS.values.all?(&:frozen?), "element defaults are frozen")
 check(inferred.include?("«add» (v_x : Int) (v_y : Int) : Int"), inferred)
 check(inferred.include?("«greet» (v_person : String) : String"), inferred)
 
