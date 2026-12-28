@@ -447,3 +447,23 @@ end
 def drop_names(names, n)
   n >= 0 ? names.drop(n) : []
 end
+
+#: (Array[String]) -> Array[String]
+def sorted_names(names)
+  names.sort
+end
+
+#: (Array[String]) -> Array[String]
+def distinct_names(names)
+  names.uniq
+end
+
+#: (Array[String]) -> String
+def alphabetical_first(names)
+  names.empty? ? "" : names.sort.first
+end
+
+#: (Array[String]) -> String
+def distinct_first(names)
+  names.empty? ? "" : names.uniq.first
+end

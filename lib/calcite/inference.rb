@@ -267,7 +267,8 @@ class Calcite
                when :fetch
                  fail_at(n, "expected two arguments") unless args.size == 2
                  # Not a new guess: an array of strings only when the receiver is already known to be one.
-                 if settled(receiver) == STRINGS
+                 # Not a variable default: only a string literal is certain, so no program main accepts changes.
+                 if settled(receiver) == STRINGS || (open_list?(receiver) && args.last.is_a?(Ast::StringNode))
                    constrain(n, operands, [[STRINGS, INT, STRING]])
                    STRING
                  else
@@ -301,8 +302,14 @@ class Calcite
                    list
                  end
                when :sort, :uniq
-                 equal_types(n, receiver, INTS)
-                 INTS
+                 # Not an open receiver: a `[]` still defaults to integers, as before.
+                 if settled(receiver) == STRINGS
+                   constrain(n, operands, [[STRINGS]])
+                   STRINGS
+                 else
+                   equal_types(n, receiver, INTS)
+                   INTS
+                 end
                when :any?
                  # Not an identity test: a `[]` receiver is still a variable here.
                  constrain(n, operands, [[INTS], [PAIRS], [STRINGS]])

@@ -213,7 +213,7 @@ INVALID_INPUTS = [
   "#: (Array[String]) -> Integer\ndef f(xs); xs.join(1).size; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.join(\",\", \",\").size; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.map { |a, b| a }.size; end",
-  "#: (Array[String]) -> Integer\ndef f(xs); xs.sort.size; end",
+  "#: (Array[String]) -> Integer\ndef f(xs); xs.sort.sum; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.select.size; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.find { |s| s.empty? }.size; end",
   "#: (Array[String]) -> Integer\ndef f(xs); xs.flat_map { |s| [s] }.size; end",

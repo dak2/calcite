@@ -113,3 +113,10 @@ theorem first_three_length (names : List String) : (first_three names).length <=
 theorem name_slot_example : name_slot ["a", "b"] "b" = 1 := by decide
 theorem take_names_example : take_names ["a", "b", "c"] 2 = ["a", "b"] := by decide
 theorem drop_names_example : drop_names ["a", "b", "c"] 2 = ["c"] := by decide
+-- Not decide: String order is not reducible by the kernel; values are checked against Ruby.
+theorem sorted_names_length (names : List String) : (sorted_names names).length = names.length := by
+  simp [sorted_names, List.length_mergeSort]
+theorem distinct_names_example : distinct_names ["b", "a", "b"] = ["b", "a"] := by decide
+theorem alphabetical_first_empty : alphabetical_first [] = "" := by decide
+
+theorem distinct_first_example : distinct_first ["b", "a", "b"] = "b" := by decide
