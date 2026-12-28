@@ -389,6 +389,15 @@ end
   source = "#: (Integer, Integer) -> Integer\ndef f(a, i)\n  if i > 0\n    a#{"#{op}i" * 16}\n  else\n    0\n  end\nend"
   check(Calcite.from_source(source).definitions.bytesize < 5000, "chained #{op} doubles its text")
 end
+# Not a new row for unknown receivers: only a known string array gets include?, count, index, take and drop.
+{ "def f(a); a.include?(\"x\"); end" => "«f» (v_a : String) : Bool",
+  "def f(a); a.include?(1); end" => "«f» (v_a : List Int) : Bool",
+  "def f(a); a.take(2); end" => "«f» (v_a : List Int) : List Int",
+  "def f(a); a.count(1); end" => "«f» (v_a : List Int) : Int",
+  "def f; [\"a\"].include?(\"a\"); end" => "«f»  : Bool",
+  "def f(i); [\"a\", \"b\"].take(2).size + i; end" => "«f» (v_i : Int) : Int" }.each do |source, signature|
+  check(Calcite.from_source(source).definitions.include?(signature), source)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")

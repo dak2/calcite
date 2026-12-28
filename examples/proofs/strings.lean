@@ -100,3 +100,12 @@ theorem top_two_length (names : List String) : (top_two names).length <= 2 := by
   omega
 
 theorem name_or_unknown_before_start : name_or_unknown ["a", "b"] (-3) = "?" := by decide
+
+theorem known_name_example : known_name? ["a", "b"] "b" = true := by decide
+theorem name_count_example : name_count ["a", "b", "a"] "a" = 2 := by decide
+theorem name_position_example : name_position ["a", "b"] "b" = 1 := by decide
+theorem name_position_missing : name_position ["a"] "z" = -1 := by decide
+theorem after_first_example : after_first ["a", "b"] = ["b"] := by decide
+theorem first_three_length (names : List String) : (first_three names).length <= 3 := by
+  simp [first_three]
+  omega

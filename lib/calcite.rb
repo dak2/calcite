@@ -1401,6 +1401,10 @@ class Calcite
       when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
       when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
       when :reverse then return ["(List.reverse #{left})", type] if args.empty?
+      when :include? then return ["(List.contains #{left} #{expect(args.first, env, STRING)})", BOOL] if args.size == 1
+      when :count then return ["(Int.ofNat (List.count #{expect(args.first, env, STRING)} #{left}))", INT] if args.size == 1
+      when :index, :find_index then return list_index_of(left, expect(args.first, env, STRING)) if args.size == 1
+      when :take, :drop then return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
       # Not Array#<<: it mutates, and mutation is unsupported.
       when :+ then return ["(#{left} ++ #{expect(args.first, env, STRINGS)})", STRINGS] if args.size == 1
       # Not to_s on elements: Ruby's join converts, but only a String separator and elements are modelled.
