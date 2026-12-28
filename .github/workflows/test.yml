@@ -32,30 +32,44 @@ jobs:
   spinel:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # Not a floating branch: the revision the core is tested against. The only place it is written.
+      SPINEL_REV: df6dca72ebf6c56af7b08d3d8b058d6678eb087e
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "4.0"
           bundler-cache: true
-      # Not a floating branch: the revision the core is tested against.
-      # Not only the revision in the key: the build also depends on the runner and Ruby version.
+      # Not only the revision in the key: Spinel caches native objects, so the image, compiler and Ruby patch matter too.
+      - name: Cache key parts
+        id: parts
+        run: |
+          echo "image=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+          echo "ruby=$(ruby -e 'print RUBY_VERSION')" >> "$GITHUB_OUTPUT"
       - name: Cache Spinel
         id: spinel-cache
         uses: actions/cache@v4
         with:
           path: vendor/spinel
-          key: spinel-${{ runner.os }}-${{ runner.arch }}-ruby4.0-df6dca72ebf6c56af7b08d3d8b058d6678eb087e
+          key: spinel-${{ runner.os }}-${{ runner.arch }}-image${{ steps.parts.outputs.image }}-ruby${{ steps.parts.outputs.ruby }}-${{ env.SPINEL_REV }}
       # Not unbounded: a stalled download used to hold the job for 45 minutes.
+      # Not a full clone: only the pinned commit is fetched, which keeps the cache small.
       - name: Build Spinel
         if: steps.spinel-cache.outputs.cache-hit != 'true'
         timeout-minutes: 15
         run: |
-          git clone https://github.com/matz/spinel.git vendor/spinel
+          rm -rf vendor/spinel
+          mkdir -p vendor/spinel
           cd vendor/spinel
-          git checkout df6dca72ebf6c56af7b08d3d8b058d6678eb087e
+          git init -q
+          git fetch -q --depth 1 https://github.com/matz/spinel.git "$SPINEL_REV"
+          git checkout -q FETCH_HEAD
           make deps
           make
+      # Not trusting the cache: a restored tree must be the pinned revision.
+      - name: Check Spinel revision
+        run: test "$(git -C vendor/spinel rev-parse HEAD)" = "$SPINEL_REV"
       - name: Add Spinel to PATH
         run: echo "$PWD/vendor/spinel/bin" >> "$GITHUB_PATH"
       - run: ruby test/core.rb
