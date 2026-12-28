@@ -55,4 +55,10 @@ class Object
   def first_minor: (Array[String], Array[Integer]) -> [String, Integer]?
   def non_adults: (Array[String], Array[Integer]) -> Array[[String, Integer]]
   def adult_count: (Array[String], Array[Integer]) -> Integer
+  def same_names: (Array[String], Array[String]) -> Integer
+  def longer_than_partner: (Array[String], Array[String]) -> Integer
+  def paired_names: (Array[String], Array[String]) -> Array[[String, String]]
+  def all_alike?: (Array[String], Array[String]) -> bool
+  def shortest_pair: (Array[String], Array[String]) -> [String, String]?
+  def first_other: (Array[[String, String]]) -> String
 end

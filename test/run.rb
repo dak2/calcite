@@ -53,8 +53,8 @@ check(Calcite::PAIR_INFO.keys.sort == pair_rows.keys.sort, "registry keys")
   lean = Calcite.from_source("#: (Array[[#{pair}]]) -> Integer\ndef f(ps); ps.empty? ? 0 : ps.#{end_name}[#{index}]; end").definitions
   check(lean.include?(text), "#{pair} #{end_name}: #{lean}")
 end
-# Not a wider signature: a pair is an integer pair or a name with a number, so other pairs are rejected until an operation needs them.
-["[Integer, String]", "[String, String]", "Array[[String, String]]", "Array[[Integer, String]]"].each do |type|
+# Not a wider signature: a pair is an integer pair, a name with a number, or two strings, so an Int × String is rejected until an operation needs it.
+["[Integer, String]", "Array[[Integer, String]]", "[Integer, String]?"].each do |type|
   Calcite.from_source("#: (#{type}) -> Integer\ndef f(p); 0; end")
   check(false, "#{type} was accepted")
 rescue Calcite::Error => e
@@ -107,6 +107,13 @@ begin
 rescue Calcite::Error => e
   check(e.message.include?("expected Int, got String"), e.message)
 end
+# Not Int × String: two strings zip into a String × String list, and its guarded ends default to two empty strings.
+strings_zip = Calcite.from_source("#: (Array[String], Array[String]) -> Array[[String, String]]\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).to_a : []\nend\n").definitions
+check(strings_zip.include?("(List.zip v_ns v_ms)") && strings_zip.include?("List (String × String)"), strings_zip)
+string_ends = Calcite.from_source("#: (Array[[String, String]]) -> String\ndef f(ps)\n  ps.empty? ? \"\" : ps.last[1]\nend\n").definitions
+check(string_ends.include?('List.getLastD v_ps ("", "")') && string_ends.include?(").2"), string_ends)
+mixed_zip = Calcite.from_source("#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).count { |a, b| a.size > b.size } : 0\nend\n").definitions
+check(mixed_zip.include?("(fun (pair : String × String) => let v_a : String := pair.1; let v_b : String := pair.2;"), mixed_zip)
 # Not an integer-only inference: a name and a number read the same beside an unannotated helper, before or after it.
 helper = "def h(x); x + 1; end\n"
 { "#: ([String, Integer]) -> String\ndef f(p); p[0]; end\n" => "(v_p : String × Int) : String",
@@ -770,7 +777,7 @@ Dir.mktmpdir do |dir|
                 paired_up: [[], [5], [3, -2, 8]].product, same_lines: carts.product, discounted_total: carts.product(small), stocked_lines: carts.product, line_count: carts.product,
                 any_lines?: carts.product, costly_total: carts.product(small), reversed_lines: carts.product, first_price: carts.product,
                 last_total: carts.product, line_at: carts.product(small), head_price: carts.product, priciest_line: carts.product, cheapest_line: carts.product,
-                first_stocked: carts.product, priciest_price: carts.product, stocked_price: carts.product, maybe_line: small.product(small), neighbours: [[], [4], [1, 2, 3], [3, -1, 3]].product, steps: [[], [4], [1, 2, 3], [3, -1, 3]].product, line_price: [[nil], [[3, 4]], [[-2, 5]]], entry_name: [[["bob", 3]], [["é", 0]]], kept_entry: [[["bob", 3], 0], [["é", 0], 2], [["", -1], 5]], youngest_entry: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], first_minor: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], non_adults: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], adult_count: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], entry_age: [[["bob", 3]], [["", -2]]],
+                first_stocked: carts.product, priciest_price: carts.product, stocked_price: carts.product, maybe_line: small.product(small), neighbours: [[], [4], [1, 2, 3], [3, -1, 3]].product, steps: [[], [4], [1, 2, 3], [3, -1, 3]].product, line_price: [[nil], [[3, 4]], [[-2, 5]]], entry_name: [[["bob", 3]], [["é", 0]]], kept_entry: [[["bob", 3], 0], [["é", 0], 2], [["", -1], 5]], same_names: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], longer_than_partner: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], paired_names: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], all_alike?: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], shortest_pair: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], first_other: [[[]], [[["a", "b"]]], [[["é", ""], ["x", "y"]]]], youngest_entry: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], first_minor: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], non_adults: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], adult_count: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], entry_age: [[["bob", 3]], [["", -2]]],
                 roster: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]]],
                 roster_size: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]]],
                 roster_total: entries.map { |e| [e] }, first_entry_name: entries.map { |e| [e] }, last_entry_age: entries.map { |e| [e] },

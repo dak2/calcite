@@ -243,3 +243,27 @@ end
 def adult_count(names, ages)
   names.size == ages.size ? names.zip(ages).select { |name, age| age >= 18 }.size : 0
 end
+
+def same_names(names, others)
+  names.size == others.size ? names.zip(others).count { |a, b| a == b } : 0
+end
+
+def longer_than_partner(names, others)
+  names.size == others.size ? names.zip(others).count { |a, b| a.size > b.size } : 0
+end
+
+def paired_names(names, others)
+  names.size == others.size ? names.zip(others).to_a : []
+end
+
+def all_alike?(names, others)
+  names.size == others.size && names.zip(others).all? { |a, b| a == b }
+end
+
+def shortest_pair(names, others)
+  names.size == others.size ? names.zip(others).min_by { |a, b| a.size + b.size } : nil
+end
+
+def first_other(pairs)
+  pairs.empty? ? "" : pairs.first[1]
+end
