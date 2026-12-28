@@ -745,9 +745,9 @@ class Calcite
     return false unless left.is_a?(Ast::LocalVariableReadNode) && args.one? && args.first.is_a?(Ast::LocalVariableReadNode)
     return false unless settled(env[left.name]) == STRINGS
 
-    # Not a guess: an array whose type is still open takes the integer reading, as the weights of a string array.
+    # Not a guess: a variable still open between types takes the integer reading, as the weights of a string array.
     right = env[args.first.name]
-    constrain(node, [right], [[INTS]]) if @constraints && open_list?(right) && right.include?(INTS)
+    constrain(node, [right], [[INTS]]) if @constraints && right.is_a?(Array) && right.size > 1 && right.include?(INTS)
     resolved(right) == INTS
   end
 

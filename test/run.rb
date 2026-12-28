@@ -48,6 +48,33 @@ zipped = "#: (Array[String]) -> Integer\ndef f(names); ages = []; names.size == 
 [zipped, "#{zipped}def bump(n); n + 1; end\n", "def bump(n); n + 1; end\n#{zipped}"].each { |src| Calcite.from_source(src) }
 twice = "#: (Array[String]) -> Integer\ndef f(x); y = []; return 0 unless x.size == y.size; x.zip(y).sum { |a, b| b } + x.zip(y).sum { |a, b| b }; end\n"
 [twice, "#{twice}def bump(n); n + 1; end\n", "def bump(n); n + 1; end\n#{twice}"].each { |src| Calcite.from_source(src) }
+# Not an unseen caller: a parameter that only a caller shows to be integers still weighs the names.
+param = "def f(y); x = [\"a\"]; return 0 unless x.size == y.size; x.zip(y).sum { |a, b| b }; end\n"
+["#{param}def g; f([1]); end\n", "def g; f([1]); end\n#{param}"].each { |src| check(Calcite.from_source(src).definitions.include?("(v_y : List Int)"), src) }
+begin
+  Calcite.from_source("#{param}def g; f([\"b\"]); end\n")
+  check(false, "string weights were accepted")
+rescue Calcite::Error => e
+  check(e.message == "2:10: incompatible types", e.message)
+end
+# Not swapped or inverted: each zipped block binds the name first and the number second, and keeps its own operation.
+zip_fn = ->(body) { "(fun (pair : String × Int) => let v_n : String := pair.1; let v_a : Int := pair.2; #{body})" }
+zip_pairs = "(List.zip v_ns v_as)"
+positive = "(decide (v_a > (0 : Int)))"
+choose = ->(test) { "(if #{test} then (1 : Int) else (0 : Int))" }
+{ "sum { |n, a| a }" => "(List.sum (#{zip_pairs}.map #{zip_fn.call("v_a")}))",
+  "sum { |n, a| a + 1 }" => "(List.sum (#{zip_pairs}.map #{zip_fn.call("(v_a + (1 : Int))")}))",
+  "count { |n, a| a > 0 }" => "(Int.ofNat (List.length (#{zip_pairs}.filter #{zip_fn.call(positive)})))",
+  "all? { |n, a| a > 0 } ? 1 : 0" => choose.call("(#{zip_pairs}.all #{zip_fn.call(positive)})"),
+  "any? { |n, a| a > 0 } ? 1 : 0" => choose.call("(#{zip_pairs}.any #{zip_fn.call(positive)})"),
+  "none? { |n, a| a > 0 } ? 1 : 0" => choose.call("(!(#{zip_pairs}.any #{zip_fn.call(positive)}))") }.each do |call, term|
+  source = "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, as)\n  ns.size == as.size ? ns.zip(as).#{call} : 0\nend\n"
+  lean = Calcite.from_source(source).definitions
+  check(lean.include?(" then #{term} else (0 : Int))"), "#{call}: #{lean}")
+end
+# Not a string-only path: an integer zip with no annotation stays an integer zip.
+ints = Calcite.from_source("def f(x, y); return 0 unless x.size == y.size; x.zip(y).sum { |a, b| a * b }; end\n").definitions
+check(ints.include?("(fun (pair : Int × Int) =>"), ints)
 # Not the Array iterator: a user's own each_with_index method keeps compiling, and a bad call keeps its message and position.
 own_index = Calcite.from_source("def each_with_index(xs); xs; end\ndef f(xs); each_with_index(xs).map { |x| x + 1 }; end").definitions
 check(own_index.include?("«each_with_index»"), own_index)
