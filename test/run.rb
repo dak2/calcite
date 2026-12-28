@@ -75,6 +75,23 @@ end
 # Not a string-only path: an integer zip with no annotation stays an integer zip.
 ints = Calcite.from_source("def f(x, y); return 0 unless x.size == y.size; x.zip(y).sum { |a, b| a * b }; end\n").definitions
 check(ints.include?("(fun (pair : Int × Int) =>"), ints)
+# Not the Array iterator: a user's own each_with_index method keeps compiling, and a bad call keeps its message and position.
+own_index = Calcite.from_source("def each_with_index(xs); xs; end\ndef f(xs); each_with_index(xs).map { |x| x + 1 }; end").definitions
+check(own_index.include?("«each_with_index»"), own_index)
+own_self_index = Calcite.from_source("module M\n  def self.each_with_index\n    [5, 6, 7]\n  end\n\n  def self.f\n    self.each_with_index.map { |x| x + 1 }\n  end\nend").definitions
+check(own_self_index.include?("(Rules.«each_with_index»).map"), own_self_index)
+[["def f(xs); xs.each_with_index.with_index { |x, i| x * i }; end", "expected map.with_index with a block"],
+ ["def f(xs); xs.each_with_index.map(1) { |x, i| x * i }; end", "unsupported block call"],
+ ["def f(xs); xs.each_with_index.map { |x| x }; end", "expected two distinct explicit block parameters"],
+ ["def f(xs); each_with_index(1).map { |x, i| x * i }; end", "2:12: unknown or recursive method: each_with_index"]].each do |src, text|
+  err = begin
+    Calcite.from_source("#: (Array[Integer]) -> Array[Integer]\n#{src}")
+    nil
+  rescue Calcite::Error => e
+    e.message
+  end
+  check(err&.include?(text), "#{src}: #{err.inspect}")
+end
 # Not a later error: a count's own error comes first.
 begin
   Calcite.from_source("#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.take(1 / 0); end")
@@ -569,7 +586,7 @@ Dir.mktmpdir do |dir|
               { total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product,
                 excluding: lists.product(lists), excluding_zero: lists.product, extended_without: lists.product, without_extended: lists.product, minus_item: lists.product(ints),
-                shared: lists.product(lists), combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, dot: lists.product(lists), pairwise_sums: lists.product(lists), dominates?: lists.product(lists), gap: lists.product(lists), products: lists.product(lists), agreements: lists.product(lists), triangle: (-3..8).to_a.product, repeated_steps: (-3..8).to_a.product, square_sum: (-3..12).to_a.product, instalments: (-3..12).to_a.product((-3..12).to_a), even_steps: (-3..12).to_a.product, total_between: (-3..12).to_a.product((-3..12).to_a), below: (-3..12).to_a.product, even_count: (-3..12).to_a.product((-3..12).to_a), mirrored: lists.product, doubled_items: lists.product, products_with_all: lists.product, zipped_count: lists.product(lists), spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
+                shared: lists.product(lists), indexed_products: lists.product, indexed_gaps: lists.product, indexed_total: lists.product, combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, dot: lists.product(lists), pairwise_sums: lists.product(lists), dominates?: lists.product(lists), gap: lists.product(lists), products: lists.product(lists), agreements: lists.product(lists), triangle: (-3..8).to_a.product, repeated_steps: (-3..8).to_a.product, square_sum: (-3..12).to_a.product, instalments: (-3..12).to_a.product((-3..12).to_a), even_steps: (-3..12).to_a.product, total_between: (-3..12).to_a.product((-3..12).to_a), below: (-3..12).to_a.product, even_count: (-3..12).to_a.product((-3..12).to_a), mirrored: lists.product, doubled_items: lists.product, products_with_all: lists.product, zipped_count: lists.product(lists), spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
                 element_or: lists.product((-5..5).to_a, ints) }
             when "division"
               numbers = (ints + (-7..7).to_a).uniq.product
