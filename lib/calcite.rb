@@ -909,11 +909,16 @@ class Calcite
     [term, result]
   end
 
-  # Not each_with_index or other indexed iterators: only map, whose result is an Array.
+  # Not a user's own each_with_index method: only a plain receiver call is the Array iterator.
+  def indexing_source?(node)
+    node.is_a?(Ast::CallNode) && node.name == :each_with_index && own_receiver?(node) && !node.arguments && !node.block && !node.safe_navigation?
+  end
+
+  # Not other indexed iterators: only map, whose result is an Array.
   # Not a computed offset: only a literal keeps the start provably an integer.
-  def indexed_map(n, args, env)
+  def indexed_map(n, args, env, first = :map)
     source = n.receiver
-    ok = source.is_a?(Ast::CallNode) && source.name == :map && source.receiver && !source.arguments && !source.block &&
+    ok = source.is_a?(Ast::CallNode) && source.name == first && source.receiver && !source.arguments && !source.block &&
          !source.safe_navigation? && n.block.is_a?(Ast::BlockNode) && args.size <= 1
     fail_at(n, "expected map.with_index with a block") unless ok
     offset = args.empty? ? 0 : literal_value(args.first)
@@ -1321,6 +1326,7 @@ class Calcite
       return array_fold(n, args.first, env)
     end
     return indexed_map(n, args, env) if n.block && n.name == :with_index
+    return indexed_map(n, args, env, :each_with_index) if n.name == :map && args.empty? && n.block.is_a?(Ast::BlockNode) && indexing_source?(n.receiver)
     fail_at(n, "each_cons(2) must be followed by a block call or to_a") if n.name == :each_cons && own_receiver?(n)
     fail_at(n, "zip must be followed by a block call or to_a") if n.name == :zip && own_receiver?(n)
     if !n.block && args.empty? && %i[to_a sum].include?(n.name) && range_call?(n.receiver)
