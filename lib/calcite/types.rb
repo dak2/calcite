@@ -31,30 +31,37 @@ class Calcite
   # Not a lookup by prefix: only these arrays have elements the compiler can read back.
   ELEMENTS = { INTS => INT, STRINGS => STRING, PAIRS => PAIR }.freeze
   # Not a default that shows: a guard has proved the index within the list, so these are never read.
-  ELEMENT_DEFAULTS = { INT => "0", PAIR => "(0, 0)", STRING => '""' }.freeze
+  ELEMENT_DEFAULTS = { INT => "0".freeze, PAIR => "(0, 0)".freeze, STRING => '""'.freeze }.freeze
   LISTS = { INT => INTS, STRING => STRINGS, PAIR => PAIRS }.freeze
 
-  # Not parsed from text: the pairs are listed once, and a lookup of anything else, such as a partition or a nested list, is nil.
+  # Not parsed from text: the pairs are listed once, here, and a lookup of anything else, such as a partition or a nested list, is nil.
+  # Not Int × String yet: no operation needs it.
   STRING_INT_PAIR = "#{STRING} × #{INT}".freeze
   STRING_PAIR = "#{STRING} × #{STRING}".freeze
-  PAIR_PARTS = { PAIR => [INT, INT].freeze, STRING_INT_PAIR => [STRING, INT].freeze, STRING_PAIR => [STRING, STRING].freeze }.freeze
-  PAIR_LISTS = { PAIR => PAIRS, STRING_INT_PAIR => "List (#{STRING_INT_PAIR})".freeze, STRING_PAIR => "List (#{STRING_PAIR})".freeze }.freeze
-  PAIR_ELEMENTS = { PAIRS => PAIR, PAIR_LISTS[STRING_INT_PAIR] => STRING_INT_PAIR, PAIR_LISTS[STRING_PAIR] => STRING_PAIR }.freeze
+  PairInfo = Data.define(:parts, :list, :option, :default)
+  PAIR_INFO = {
+    PAIR => PairInfo.new([INT, INT].freeze, PAIRS, PAIR_OPTION, "(0, 0)".freeze),
+    STRING_INT_PAIR => PairInfo.new([STRING, INT].freeze, "List (#{STRING_INT_PAIR})".freeze, "Option (#{STRING_INT_PAIR})".freeze, '("", 0)'.freeze),
+    STRING_PAIR => PairInfo.new([STRING, STRING].freeze, "List (#{STRING_PAIR})".freeze, "Option (#{STRING_PAIR})".freeze, '("", "")'.freeze)
+  }.freeze
 
   module Types
     private
 
-    def pair_parts(type) = PAIR_PARTS[type]
+    def pair_parts(type) = PAIR_INFO[type]&.parts
 
-    def option_of(pair) = "Option (#{pair})"
+    def option_of(pair) = PAIR_INFO.fetch(pair).option
 
-    def pair_list?(type) = PAIR_ELEMENTS.key?(type)
+    def pair_default(pair) = PAIR_INFO.fetch(pair).default
 
-    def pair_default(pair) = "(#{pair_parts(pair).map { |part| ELEMENT_DEFAULTS.fetch(part) }.join(", ")})"
+    # Not a second table: the pair of a list type is found in the one registry.
+    def pair_of_list(list) = PAIR_INFO.keys.find { |pair| PAIR_INFO[pair].list == list }
 
-    def element_type(list) = ELEMENTS[list] || PAIR_ELEMENTS[list]
+    def pair_list?(type) = !pair_of_list(type).nil?
 
-    def list_of(element) = LISTS[element] || PAIR_LISTS[element]
+    def element_type(list) = ELEMENTS[list] || pair_of_list(list)
+
+    def list_of(element) = LISTS[element] || PAIR_INFO[element]&.list
 
     # Not the tag itself: only a table has a tag that is not its Lean type.
     def lean_text(type) = type == TABLE ? PAIRS : type

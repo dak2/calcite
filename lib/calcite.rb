@@ -734,7 +734,6 @@ class Calcite
     ["(List.zip #{expect(left, env, INTS)} #{expect(right, env, INTS)})", PAIRS]
   end
 
-  NAMED_PAIR = "#{STRING} × #{INT}".freeze
   NAMED_PAIR_BLOCKS = %i[sum map collect count all? any? none?].freeze
 
   def named_zip?(node, env)
@@ -772,7 +771,7 @@ class Calcite
     body = forgetting(names.map(&:name)) { expect(block.body.body.first, scope, expected) }
     bind = "let #{local(names.first.name)} : String := pair.1; let #{local(names.last.name)} : Int := pair.2; "
     list = "(List.zip #{expect(left, env, STRINGS)} #{expect(right, env, INTS)})"
-    term = "(#{list}.#{op} (fun (pair : #{NAMED_PAIR}) => #{bind}#{body}))"
+    term = "(#{list}.#{op} (fun (pair : #{STRING_INT_PAIR}) => #{bind}#{body}))"
     term = "(!#{term})" if n.name == :none?
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
     term = "(List.sum #{term})" if n.name == :sum
