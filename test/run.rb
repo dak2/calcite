@@ -311,11 +311,25 @@ begin
 rescue Calcite::Error => e
   check(e.message.include?("a guard has shown to be within the list"), e.message)
 end
+# Not kept past what changed it: each loop body below stops proving its read in bounds, whatever fact or order came before.
+head = "#: (Array[Integer], Array[Integer], Integer, Integer, Integer) -> Integer\ndef f(ws, other, i, j, n)\n  x = 0\n"
+[
+  "  while !ws.empty? && n < 1\n    ws = other\n    x += ws[0]\n    n += 1\n  end\n  x\nend",
+  "  while i >= 0 && i < ws.size && n < 1\n    i -= 2\n    x += (i < ws.size ? ws[i] : x)\n    n += 1\n  end\n  x\nend",
+  "  while !ws.empty? && j < ws.size && i >= 0 && i < ws.size && n < 1\n    ws = other\n    x += ws[i]\n    n += 1\n  end\n  x\nend",
+  "  return x if j < 0\n  while i >= 0 && i < ws.size && n < 1\n    i += 1\n    x += ws[i]\n    n += 1\n  end\n  x\nend",
+  "  while i >= 0 && i < ws.size && n < 1\n    x += [1].sum { |k| ws[k] }\n    n += 1\n  end\n  x\nend"
+].each do |body|
+  Calcite.from_source(head + body)
+  raise "accepted #{body}"
+rescue Calcite::Error => e
+  check(e.message.include?("a guard has shown to be within the list"), "#{body}: #{e.message}")
+end
 # Not quadratic: 50 more loop facts may not cost much more than the same loop with two. A ratio, not a clock, so a slow runner passes.
 loop_source = lambda do |extra|
   locals = (0...extra).map { |k| "j#{k}" }
   guard = (["i >= 0", "i < ws.size"] + locals.map { |l| "#{l} >= 0" }).join(" && ")
-  "#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n#{locals.map { |l| "  #{l} = 1\n" }.join}  while #{guard}\n#{(0...2000).map { |k| "    x = x + #{k}\n" }.join}    i += 1\n  end\n  x\nend"
+  "#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n#{locals.map { |l| "  #{l} = 1\n" }.join}  while #{guard}\n#{(0...4000).map { "    x += 1\n" }.join}    i += 1\n  end\n  x\nend"
 end
 timed = lambda do |source|
   (0...3).map do
@@ -324,7 +338,7 @@ timed = lambda do |source|
     Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
   end.min
 end
-check(timed.call(loop_source.call(50)) < 4 * timed.call(loop_source.call(0)), "loop facts compile quadratically")
+check(timed.call(loop_source.call(200)) < 4 * timed.call(loop_source.call(0)), "loop facts compile quadratically")
 # Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
 [["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
   names = params.split(", ").map { "Array[String]" }.join(", ")
