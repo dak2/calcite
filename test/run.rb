@@ -43,6 +43,14 @@ mixed = Calcite.from_source(<<~RUBY).definitions
 RUBY
 check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
 
+# Not a later error: a count's own error comes first.
+begin
+  Calcite.from_source("#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.take(1 / 0); end")
+  check(false, "take(1 / 0) was accepted")
+rescue Calcite::Error => e
+  check(e.message.include?("2:24: expected a nonzero integer literal"), e.message)
+end
+
 # Not a text match: `[]` takes the expected string array type in branches, returns, loops, cases and arguments.
 empty_array_cases = [
   "def f(ws, n); n > 0 ? [] : ws; end",
