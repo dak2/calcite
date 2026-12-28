@@ -318,9 +318,9 @@ head = "#: (Array[Integer], Array[Integer], Integer, Integer, Integer) -> Intege
   "  while i >= 0 && i < ws.size && n < 1\n    i -= 2\n    x += (i < ws.size ? ws[i] : x)\n    n += 1\n  end\n  x\nend",
   "  while !ws.empty? && j < ws.size && i >= 0 && i < ws.size && n < 1\n    ws = other\n    x += ws[i]\n    n += 1\n  end\n  x\nend",
   "  return x if j < 0\n  while i >= 0 && i < ws.size && n < 1\n    i += 1\n    x += ws[i]\n    n += 1\n  end\n  x\nend",
-  "  while i >= 0 && i < ws.size && n < 1\n    x += [1].sum { |k| ws[k] }\n    n += 1\n  end\n  x\nend"
+  "  while i >= 0 && i < ws.size && n < 1\n    x += [1].sum { |i| ws[i].size }\n    n += 1\n  end\n  x\nend"
 ].each do |body|
-  Calcite.from_source(head + body)
+  Calcite.from_source((body.include?("size }") ? head.gsub("Integer]", "String]") : head) + body)
   raise "accepted #{body}"
 rescue Calcite::Error => e
   check(e.message.include?("a guard has shown to be within the list"), "#{body}: #{e.message}")
