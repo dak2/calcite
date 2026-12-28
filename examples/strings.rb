@@ -420,3 +420,8 @@ end
 def alphabetical_first(names)
   names.empty? ? "" : names.sort.first
 end
+
+#: (Array[String]) -> String
+def distinct_first(names)
+  names.empty? ? "" : names.uniq.first
+end

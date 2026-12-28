@@ -106,3 +106,5 @@ theorem sorted_names_length (names : List String) : (sorted_names names).length 
   simp [sorted_names, List.length_mergeSort]
 theorem distinct_names_example : distinct_names ["b", "a", "b"] = ["b", "a"] := by decide
 theorem alphabetical_first_empty : alphabetical_first [] = "" := by decide
+
+theorem distinct_first_example : distinct_first ["b", "a", "b"] = "b" := by decide
