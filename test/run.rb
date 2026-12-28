@@ -373,7 +373,8 @@ end
   "def f(i); [].fetch(i, \"d\").size; end" => "«f» (v_i : Int) : Int",
   "#: (Integer) -> String\ndef f(i)\n  ws = []\n  ws.fetch(i, \"d\")\nend" => "«f» (v_i : Int) : String",
   "def f(x); [\"a\"].map { |s| [].fetch(0, x) }.sum; end" => "«f» (v_x : Int) : Int",
-  "def f(x); x + [].fetch(0, x); end" => "«f» (v_x : Int) : Int" }.each do |source, signature|
+  "def f(x); x + [].fetch(0, x); end" => "«f» (v_x : Int) : Int",
+  "def f(x); [x].fetch(0, \"d\"); end" => "«f» (v_x : String) : String" }.each do |source, signature|
   check(Calcite.from_source(source).definitions.include?(signature), source)
 end
 # Not the later error: the first bad element in source order is the one reported.
