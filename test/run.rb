@@ -368,6 +368,14 @@ end
   source = "#: (Integer, Integer) -> Integer\ndef f(a, i)\n  if i > 0\n    a#{"#{op}i" * 16}\n  else\n    0\n  end\nend"
   check(Calcite.from_source(source).definitions.bytesize < 5000, "chained #{op} doubles its text")
 end
+# Not a variable default: only a string literal makes an open `[]` receiver of fetch a string array.
+{ "def f; [].fetch(0, \"d\"); end" => "«f»  : String",
+  "def f(i); [].fetch(i, \"d\").size; end" => "«f» (v_i : Int) : Int",
+  "#: (Integer) -> String\ndef f(i)\n  ws = []\n  ws.fetch(i, \"d\")\nend" => "«f» (v_i : Int) : String",
+  "def f(x); [\"a\"].map { |s| [].fetch(0, x) }.sum; end" => "«f» (v_x : Int) : Int",
+  "def f(x); x + [].fetch(0, x); end" => "«f» (v_x : Int) : Int" }.each do |source, signature|
+  check(Calcite.from_source(source).definitions.include?(signature), source)
+end
 # Not the later error: the first bad element in source order is the one reported.
 begin
   Calcite.from_source("def f(n)\n  [nil, :a].size\nend")
