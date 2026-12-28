@@ -1144,8 +1144,9 @@ class Calcite
 
   # Not List.partition: Lydite's pinned fixtures cover filter. The list is bound once.
   def partition_term(list, param, body)
+    # Not the predicate twice: each filter would copy it, so nested partitions double at every level.
     test = "(fun (#{param} : Int) => #{body})"
-    "(let list := #{list}; (List.filter #{test} list, List.filter (fun (#{param} : Int) => !(#{body})) list))"
+    "(let list := #{list}; let m_test := #{test}; (List.filter m_test list, List.filter (fun (m_item : Int) => !(m_test m_item)) list))"
   end
 
   # Not List.min?: Lydite's pinned fixtures cover only a head-seeded foldl.
@@ -1153,16 +1154,17 @@ class Calcite
   # Not <= or >=: a tie must keep the earlier element, as Ruby does.
   def extreme_by(n, list, param, body)
     cmp = n.name == :min_by ? "<" : ">"
+    # Not the key twice: the step would copy it per use, so nested min_by doubles at every level.
     key = "(fun (#{param} : Int) => #{body})"
-    step = "(fun (m_best : Int) (m_item : Int) => if (decide (#{key} m_item #{cmp} #{key} m_best)) then m_item else m_best)"
-    "(match #{list} with | [] => (none : Option Int) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))"
+    step = "(fun (m_best : Int) (m_item : Int) => if (decide (m_key m_item #{cmp} m_key m_best)) then m_item else m_best)"
+    "(let m_key := #{key}; match #{list} with | [] => (none : Option Int) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))"
   end
 
   # Not <= or >=: a tie keeps the earlier pair, as Ruby does.
   def extreme_pairs(n, list, key)
     cmp = n.name == :min_by ? "<" : ">"
-    step = "(fun (m_best : #{PAIR}) (m_item : #{PAIR}) => if (decide (#{key} m_item #{cmp} #{key} m_best)) then m_item else m_best)"
-    ["(match #{list} with | [] => (none : Option (#{PAIR})) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))", PAIR_OPTION]
+    step = "(fun (m_best : #{PAIR}) (m_item : #{PAIR}) => if (decide (m_key m_item #{cmp} m_key m_best)) then m_item else m_best)"
+    ["(let m_key := #{key}; match #{list} with | [] => (none : Option (#{PAIR})) | m_head :: m_rest => some (List.foldl #{step} m_head m_rest))", PAIR_OPTION]
   end
 
   # Not List.diff or Array.inter: element order and duplicates must match Ruby (first occurrences, left order).
