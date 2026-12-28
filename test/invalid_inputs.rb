@@ -354,6 +354,8 @@ INVALID_INPUTS = [
   "#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).sum { |a, b| a } : 0\nend",
   "#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).count { |a, b| a > 1 } : 0\nend",
   "#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).min_by { |a, b| a }.nil? ? 0 : 1 : 0\nend",
+  "#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).max_by { |a, b| a }.nil? ? 0 : 1 : 0\nend",
+  "#: (Array[[String, String]]) -> String\ndef f(ps)\n  a, b = ps.first\n  a\nend",
   "#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  return 0 unless ns.size == ms.size\n  ms = ms + ms\n  ns.zip(ms).count { |a, b| a == b }\nend",
   "#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).map { |a, b| [a, b] }.size : 0\nend",
   "#: (Array[[String, Integer]]) -> Integer\ndef f(ps)\n  ps.sum { |(n, a)| a }\nend",

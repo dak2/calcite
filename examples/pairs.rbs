@@ -61,4 +61,5 @@ class Object
   def all_alike?: (Array[String], Array[String]) -> bool
   def shortest_pair: (Array[String], Array[String]) -> [String, String]?
   def first_other: (Array[[String, String]]) -> String
+  def longest_pair: (Array[String], Array[String]) -> [String, String]?
 end

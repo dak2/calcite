@@ -424,10 +424,10 @@ class Calcite
   def counted_param(block)
     params = block.parameters
     return unless params
-    fail_at(block, "expected explicit distinct block parameters") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
+    fail_at(block, "expected one explicit block parameter") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
     only = params.parameters&.requireds
-    fail_at(block, "expected explicit distinct block parameters") unless only&.size == 1 && params.parameters.children == only
-    fail_at(block, "expected explicit distinct block parameters") unless only.first.is_a?(Ast::RequiredParameterNode)
+    fail_at(block, "expected one explicit block parameter") unless only&.size == 1 && params.parameters.children == only
+    fail_at(block, "expected one explicit block parameter") unless only.first.is_a?(Ast::RequiredParameterNode)
     only.first.name
   end
 
@@ -742,7 +742,8 @@ class Calcite
     ["(List.zip #{expect(left, env, INTS)} #{expect(right, env, INTS)})", PAIRS]
   end
 
-  # Not an unknown right side: two strings only when the right local is already known to be strings, and a still-open one is the integer weights.
+  # Not a guess at strings: the right local makes two strings only when it is already known to be strings.
+  # A variable still open between types takes the integer reading, as the weights of a string array.
   def zip_pair(node, env)
     return nil unless zip_call?(node)
 
@@ -754,7 +755,6 @@ class Calcite
     right = env[args.first.name]
     return STRING_PAIR if settled(right) == STRINGS
 
-    # Not a guess: a variable still open between types takes the integer reading, as the weights of a string array.
     constrain(node, [right], [[INTS]]) if @constraints && right.is_a?(Array) && right.size > 1 && right.include?(INTS)
     resolved(right) == INTS ? STRING_INT_PAIR : nil
   end
@@ -886,7 +886,7 @@ class Calcite
     args = n.arguments&.arguments || []
     fail_at(n, "expected select, reject, count, all?, any?, none? or map on an array of strings") unless STRING_BLOCKS.include?(n.name) && args.empty?
     param = counted_param(n.block)
-    fail_at(n.block, "expected explicit distinct block parameters") unless param
+    fail_at(n.block, "expected one explicit block parameter") unless param
     body = n.block.body
     fail_at(n.block, "expected a single block expression") unless body.is_a?(Ast::StatementsNode) && body.body.size == 1
     inner = env.merge(param => STRING)

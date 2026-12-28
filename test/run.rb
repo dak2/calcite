@@ -62,22 +62,27 @@ rescue Calcite::Error => e
 end
 named = "#: ([String, Integer]?) -> Integer\ndef f(p); p.nil? ? 0 : p[1]; end"
 narrowed = Calcite.from_source(named).definitions
-check(narrowed.include?("(Option.isNone v_p)") && narrowed.include?('(Option.getD v_p ("", 0))'), narrowed)
-# Not a partial guard: every pair block over names.zip(ages) needs the size guard, and compiles with it.
-zip_calls = { sum: "ns.zip(xs).sum { |n, a| a }", map: "ns.zip(xs).map { |n, a| a }.size", count: "ns.zip(xs).count { |n, a| a > 0 }",
-              all: "ns.zip(xs).all? { |n, a| a > 0 } ? 1 : 0", any: "ns.zip(xs).any? { |n, a| a > 0 } ? 1 : 0", none: "ns.zip(xs).none? { |n, a| a > 0 } ? 1 : 0",
-              select: "ns.zip(xs).select { |n, a| a > 0 }.size", reject: "ns.zip(xs).reject { |n, a| a > 0 }.size",
-              find: "ns.zip(xs).find { |n, a| a > 0 }.nil? ? 0 : 1", detect: "ns.zip(xs).detect { |n, a| a > 0 }.nil? ? 0 : 1",
-              min_by: "ns.zip(xs).min_by { |n, a| a }.nil? ? 0 : 1", max_by: "ns.zip(xs).max_by { |n, a| a }.nil? ? 0 : 1",
-              projection: "ns.zip(xs).sum { |p| p[1] }", to_a: "ns.zip(xs).to_a.size" }
-zip_calls.each do |name, call|
-  head = "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n"
-  Calcite.from_source("#{head}  ns.size == xs.size ? #{call} : 0\nend\n")
-  begin
-    Calcite.from_source("#{head}  #{call}\nend\n")
-    check(false, "#{name} was accepted without its guard")
-  rescue Calcite::Error => e
-    check(e.message.include?("zip needs two array locals guarded"), "#{name}: #{e.message}")
+check(narrowed.include?("(if (Option.isNone v_p) then (0 : Int) else ((Option.getD v_p (\"\", 0))).2)"), narrowed)
+# Not a partial guard: every pair block, alias included, over either named zip needs the size guard, and compiles with it.
+zip_kinds = { "names and numbers" => ["(Array[String], Array[Integer])", "ns.zip(xs)", "a", "a > 0", "a", "p[1]"],
+              "two strings" => ["(Array[String], Array[String])", "ns.zip(xs)", "n.size + a.size", "n == a", "n.size", "p[1].size"] }
+zip_kinds.each do |kind, (args, zip, number, test, key, projection)|
+  zip_calls = { sum: "#{zip}.sum { |n, a| #{number} }", map: "#{zip}.map { |n, a| #{number} }.size", collect: "#{zip}.collect { |n, a| #{number} }.size",
+                count: "#{zip}.count { |n, a| #{test} }", all: "#{zip}.all? { |n, a| #{test} } ? 1 : 0", any: "#{zip}.any? { |n, a| #{test} } ? 1 : 0",
+                none: "#{zip}.none? { |n, a| #{test} } ? 1 : 0", select: "#{zip}.select { |n, a| #{test} }.size", filter: "#{zip}.filter { |n, a| #{test} }.size",
+                find_all: "#{zip}.find_all { |n, a| #{test} }.size", reject: "#{zip}.reject { |n, a| #{test} }.size",
+                find: "#{zip}.find { |n, a| #{test} }.nil? ? 0 : 1", detect: "#{zip}.detect { |n, a| #{test} }.nil? ? 0 : 1",
+                min_by: "#{zip}.min_by { |n, a| #{key} }.nil? ? 0 : 1", max_by: "#{zip}.max_by { |n, a| #{key} }.nil? ? 0 : 1",
+                projection: "#{zip}.sum { |p| #{projection} }", to_a: "#{zip}.to_a.size" }
+  zip_calls.each do |name, call|
+    head = "#: #{args} -> Integer\ndef f(ns, xs)\n"
+    Calcite.from_source("#{head}  ns.size == xs.size ? #{call} : 0\nend\n")
+    begin
+      Calcite.from_source("#{head}  #{call}\nend\n")
+      check(false, "#{kind} #{name} was accepted without its guard")
+    rescue Calcite::Error => e
+      check(e.message.include?("zip needs two array locals guarded"), "#{kind} #{name}: #{e.message}")
+    end
   end
 end
 # Not a reordered or inverted block: each zipped block keeps its own operation, order, projection and tie rule.
@@ -114,6 +119,24 @@ string_ends = Calcite.from_source("#: (Array[[String, String]]) -> String\ndef f
 check(string_ends.include?('List.getLastD v_ps ("", "")') && string_ends.include?(").2"), string_ends)
 mixed_zip = Calcite.from_source("#: (Array[String], Array[String]) -> Integer\ndef f(ns, ms)\n  ns.size == ms.size ? ns.zip(ms).count { |a, b| a.size > b.size } : 0\nend\n").definitions
 check(mixed_zip.include?("(fun (pair : String × String) => let v_a : String := pair.1; let v_b : String := pair.2;"), mixed_zip)
+# Not only names and numbers: two strings keep the same defaults, projections, indexes, options and loop state.
+two = "#: (Array[[String, String]]) -> String\ndef f(ps)\n  ps.empty? ? \"\" : ps.%s[%d]\nend\n"
+[["first", 0, 'List.headD v_ps ("", "")', ").1"], ["first", 1, 'List.headD v_ps ("", "")', ").2"], ["last", 0, 'List.getLastD v_ps ("", "")', ").1"], ["last", 1, 'List.getLastD v_ps ("", "")', ").2"]].each do |end_name, index, default, projection|
+  lean = Calcite.from_source(format(two, end_name, index)).definitions
+  check(lean.include?(default) && lean.include?(projection), lean)
+end
+two_at = Calcite.from_source("#: (Array[[String, String]], Integer) -> String\ndef f(ps, i)\n  i >= 0 && i < ps.size ? ps[i][1] : \"?\"\nend\n").definitions
+check(two_at.include?('List.getD v_ps (v_i).toNat ("", "")') && two_at.include?(").2"), two_at)
+two_pair = Calcite.from_source("#: ([String, String]) -> String\ndef f(p)\n  p[0] + p[1]\nend\n").definitions
+check(two_pair.include?("((v_p).1 ++ (v_p).2)") || (two_pair.include?("(v_p).1") && two_pair.include?("(v_p).2")), two_pair)
+two_option = "#: ([String, String]?) -> String\ndef f(p)\n  p.nil? ? \"\" : p[1]\nend\n"
+check(Calcite.from_source(two_option).definitions.match?(/then "" else \(\(Option\.getD v_p \("", ""\)\)\)\.2\)/), two_option)
+two_join = Calcite.from_source("def f(a, b)\n  a == b ? [a, b] : nil\nend\n", rbs: "class Object\n  def f: (String, String) -> [String, String]?\nend\n").definitions
+check(two_join.include?("then (some (v_a, v_b)) else (none : Option (String \u00D7 String))"), two_join)
+two_flipped = Calcite.from_source("def f(a, b)\n  a == b ? nil : [a, b]\nend\n", rbs: "class Object\n  def f: (String, String) -> [String, String]?\nend\n").definitions
+check(two_flipped.include?("then (none : Option (String \u00D7 String)) else (some (v_a, v_b))"), two_flipped)
+two_loop = Calcite.from_source("#: ([String, String], Integer) -> [String, String]\ndef f(p, n)\n  while n > 0\n    p = p\n    n -= 1\n  end\n  p\nend\n").definitions
+check(two_loop.include?("(String × String) × Int"), two_loop)
 # Not an integer-only inference: a name and a number read the same beside an unannotated helper, before or after it.
 helper = "def h(x); x + 1; end\n"
 { "#: ([String, Integer]) -> String\ndef f(p); p[0]; end\n" => "(v_p : String × Int) : String",
@@ -138,9 +161,9 @@ extremes.each do |call, compare|
 end
 # Not a bare some or none: a branch that gives a pair or nil joins as an option of that pair.
 joined = Calcite.from_source("def f(n)\n  n > 0 ? [\"a\", n] : nil\nend\n", rbs: "class Object\n  def f: (Integer) -> [String, Integer]?\nend\n").definitions
-check(joined.include?('(some ("a", v_n))') && joined.include?("(none : Option (String × Int))"), joined)
+check(joined.include?('then (some ("a", v_n)) else (none : Option (String × Int))'), joined)
 flipped = Calcite.from_source("def f(n)\n  n > 0 ? nil : [\"a\", n]\nend\n", rbs: "class Object\n  def f: (Integer) -> [String, Integer]?\nend\n").definitions
-check(flipped.include?("(none : Option (String × Int))") && flipped.include?('(some ("a", v_n))'), flipped)
+check(flipped.include?('then (none : Option (String × Int)) else (some ("a", v_n))'), flipped)
 # Not a bare pair or a stray bracket in a loop state: every pair in a state of several variables is bracketed, and a non-pair never is.
 state = Calcite.from_source("#: ([String, Integer], Integer, Integer) -> [String, Integer]\ndef f(p, n, m)\n  while n > 0\n    p = p\n    n -= 1\n    m += 1\n  end\n  p\nend\n").definitions
 check(state.include?("(String × Int) × Int × Int"), state)
@@ -777,7 +800,7 @@ Dir.mktmpdir do |dir|
                 paired_up: [[], [5], [3, -2, 8]].product, same_lines: carts.product, discounted_total: carts.product(small), stocked_lines: carts.product, line_count: carts.product,
                 any_lines?: carts.product, costly_total: carts.product(small), reversed_lines: carts.product, first_price: carts.product,
                 last_total: carts.product, line_at: carts.product(small), head_price: carts.product, priciest_line: carts.product, cheapest_line: carts.product,
-                first_stocked: carts.product, priciest_price: carts.product, stocked_price: carts.product, maybe_line: small.product(small), neighbours: [[], [4], [1, 2, 3], [3, -1, 3]].product, steps: [[], [4], [1, 2, 3], [3, -1, 3]].product, line_price: [[nil], [[3, 4]], [[-2, 5]]], entry_name: [[["bob", 3]], [["é", 0]]], kept_entry: [[["bob", 3], 0], [["é", 0], 2], [["", -1], 5]], same_names: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], longer_than_partner: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], paired_names: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], all_alike?: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], shortest_pair: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], first_other: [[[]], [[["a", "b"]]], [[["é", ""], ["x", "y"]]]], youngest_entry: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], first_minor: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], non_adults: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], adult_count: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], entry_age: [[["bob", 3]], [["", -2]]],
+                first_stocked: carts.product, priciest_price: carts.product, stocked_price: carts.product, maybe_line: small.product(small), neighbours: [[], [4], [1, 2, 3], [3, -1, 3]].product, steps: [[], [4], [1, 2, 3], [3, -1, 3]].product, line_price: [[nil], [[3, 4]], [[-2, 5]]], entry_name: [[["bob", 3]], [["é", 0]]], kept_entry: [[["bob", 3], 0], [["é", 0], 2], [["", -1], 5]], longest_pair: [[[], []], [["ab", "c", "de"], ["x", "yz", "w"]], [["a", "bb", "c"], ["b", "a", "d"]], [["a", "a"], ["a", "a"]], [["é", "e\u0301"], ["é", "é"]]], same_names: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], longer_than_partner: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], paired_names: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], all_alike?: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], shortest_pair: [[[], []], [["a", "b"], ["a", "c"]], [["a"], []], [["ab", "c", "d"], ["x", "yz", "w"]], [["é", "e\u0301"], ["é", "é"]], [["x", "x"], ["x", "x"]], [["", ""], ["", "a"]]], first_other: [[[]], [[["a", "b"]]], [[["é", ""], ["x", "y"]]]], youngest_entry: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], first_minor: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], non_adults: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], adult_count: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]], [["bob", "al", "cy"], [30, 17, 17]], [["é", "e\u0301", ""], [18, 18, 3]]], entry_age: [[["bob", 3]], [["", -2]]],
                 roster: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]], [["x", "x"], [0, 0]]],
                 roster_size: [[[], []], [["a", "b"], [1, 2]], [["a"], []], [["a", "é"], [5]]],
                 roster_total: entries.map { |e| [e] }, first_entry_name: entries.map { |e| [e] }, last_entry_age: entries.map { |e| [e] },

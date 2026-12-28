@@ -88,3 +88,5 @@ theorem paired_names_mismatch : paired_names ["a"] [] = [] := by decide
 theorem all_alike_example : all_alike? ["a", "b"] ["a", "b"] = true := by decide
 theorem shortest_pair_example : shortest_pair ["ab", "c", "d"] ["x", "yz", "w"] = some ("d", "w") := by decide
 theorem first_other_example : first_other [("a", "b")] = "b" := by decide
+
+theorem longest_pair_example : longest_pair ["ab", "c", "de"] ["x", "yz", "w"] = some ("ab", "x") := by decide

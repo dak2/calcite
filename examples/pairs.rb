@@ -267,3 +267,7 @@ end
 def first_other(pairs)
   pairs.empty? ? "" : pairs.first[1]
 end
+
+def longest_pair(names, others)
+  names.size == others.size ? names.zip(others).max_by { |a, b| a.size + b.size } : nil
+end
