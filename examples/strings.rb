@@ -405,3 +405,37 @@ end
 def tail_names(names, n)
   n >= 0 ? names.last(n) : []
 end
+
+#: (Array[String], Array[Integer]) -> Integer
+def total_chars_weighted(names, weights)
+  if names.size == weights.size
+    names.zip(weights).sum { |name, w| name.size * w }
+  else
+    0
+  end
+end
+
+#: (Array[String], Array[Integer]) -> Array[Integer]
+def name_scores(names, weights)
+  names.size == weights.size ? names.zip(weights).map { |name, w| name.size + w } : []
+end
+
+#: (Array[String], Array[Integer]) -> Integer
+def long_names_count(names, ages)
+  names.size == ages.size ? names.zip(ages).count { |name, age| name.size > age } : 0
+end
+
+#: (Array[String], Array[Integer]) -> bool
+def all_named_ages?(names, ages)
+  names.size == ages.size && names.zip(ages).all? { |name, age| !name.empty? && age >= 0 }
+end
+
+#: (Array[String], Array[Integer]) -> bool
+def some_named_age?(names, ages)
+  names.size == ages.size && names.zip(ages).any? { |name, age| name == "bob" && age > 1 }
+end
+
+#: (Array[String], Array[Integer]) -> bool
+def no_named_age?(names, ages)
+  names.size == ages.size && names.zip(ages).none? { |name, age| name.empty? || age < 0 }
+end

@@ -734,6 +734,46 @@ class Calcite
     ["(List.zip #{expect(left, env, INTS)} #{expect(right, env, INTS)})", PAIRS]
   end
 
+  NAMED_PAIR = "#{STRING} × #{INT}".freeze
+  NAMED_PAIR_BLOCKS = %i[sum map collect count all? any? none?].freeze
+
+  def named_zip?(node, env)
+    return false unless zip_call?(node)
+
+    args = node.arguments&.arguments || []
+    left = node.receiver
+    left.is_a?(Ast::LocalVariableReadNode) && args.one? && args.first.is_a?(Ast::LocalVariableReadNode) &&
+      settled(env[left.name]) == STRINGS && settled(env[args.first.name]) == INTS
+  end
+
+  # Not a stored pair: names.zip(ages) only feeds an integer or Boolean block, so no String × Int value escapes.
+  # Not Ruby's padding: sizes must be proved equal, as for integer zip.
+  def named_pairs_block(n, env)
+    zip = n.receiver
+    left = zip.receiver
+    right = zip.arguments.arguments.first
+    fail_at(zip, "unsupported safe navigation") if zip.safe_navigation?
+    fail_at(zip, "zip needs two array locals guarded by xs.size == ys.size") unless @facts.include?([:same_size, *[left.name, right.name].sort])
+    fail_at(n, "expected sum, map, count, all?, any? or none? on zipped names") unless NAMED_PAIR_BLOCKS.include?(n.name) && (n.arguments&.arguments || []).empty?
+    block = n.block
+    params = block.parameters
+    names = params.parameters&.requireds if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
+    unless names&.size == 2 && names.all?(Ast::RequiredParameterNode) && params.parameters.children == names && names.map(&:name).uniq.size == 2
+      fail_at(block, "expected two explicit distinct block parameters")
+    end
+    fail_at(block, "expected a single block expression") unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
+    op, expected, result = ARRAY_BLOCKS.fetch(n.name)
+    scope = env.merge(names.first.name => STRING, names.last.name => INT)
+    body = forgetting(names.map(&:name)) { expect(block.body.body.first, scope, expected) }
+    bind = "let #{local(names.first.name)} : String := pair.1; let #{local(names.last.name)} : Int := pair.2; "
+    list = "(List.zip #{expect(left, env, STRINGS)} #{expect(right, env, INTS)})"
+    term = "(#{list}.#{op} (fun (pair : #{NAMED_PAIR}) => #{bind}#{body}))"
+    term = "(!#{term})" if n.name == :none?
+    term = "(Int.ofNat (List.length #{term}))" if n.name == :count
+    term = "(List.sum #{term})" if n.name == :sum
+    [term, result]
+  end
+
   # Not a Range value: Ruby's Range is not an Array, so a range only feeds a block call, `to_a` or `sum`.
   def range_node(node)
     node = node.body.body.first while node.is_a?(Ast::ParenthesesNode) && node.body.is_a?(Ast::StatementsNode) && node.body.body.one?
@@ -768,6 +808,8 @@ class Calcite
   end
 
   def array_block(n, env)
+    return named_pairs_block(n, env) if named_zip?(n.receiver, env)
+
     list, list_type = if pair_source?(n.receiver)
                         pair_source(n.receiver, env)
                       elsif range_call?(n.receiver)
