@@ -9,7 +9,7 @@ class Calcite
   # Not a Lean string: a table is not an Array, though Lean prints both alike. See lean_text.
   TABLE = "Table".freeze
   # Not in DOMAIN: inference never guesses a pair. A signature must say so.
-  PAIR = "#{INT} × #{INT}".freeze
+  PAIR = "#{INT} × #{INT}".freeze # Not pair_of: the helpers live in Types, below.
   # Not in DOMAIN: inference never guesses it. A signature, or a map block that builds pairs, says so.
   PAIRS = "List (#{PAIR})".freeze
   # Not a stored value: a local or result is rejected, so it is only consumed or compared in place.
@@ -36,9 +36,27 @@ class Calcite
   module Types
     private
 
-    def element_type(list) = ELEMENTS[list]
+    # Not a parser: a pair is exactly `Int` or `String` twice, so partitions and nested lists never match.
+    def pair_parts(type)
+      return nil unless type.is_a?(String) && type.include?(" × ")
 
-    def list_of(element) = LISTS[element]
+      parts = type.split(" × ", 2)
+      parts if parts.all? { |part| [INT, STRING].include?(part) }
+    end
+
+    def pair_of(left, right) = "#{left} × #{right}"
+
+    def pairs_of(pair) = "List (#{pair})"
+
+    def option_of(pair) = "Option (#{pair})"
+
+    def pair_list?(type) = type.is_a?(String) && type.start_with?("List (") && type.end_with?(")") && !pair_parts(type[6..-2]).nil?
+
+    def pair_default(pair) = "(#{pair_parts(pair).map { |part| ELEMENT_DEFAULTS.fetch(part) }.join(", ")})"
+
+    def element_type(list) = ELEMENTS[list] || (pair_list?(list) ? list[6..-2] : nil)
+
+    def list_of(element) = LISTS[element] || (pair_parts(element) ? pairs_of(element) : nil)
 
     # Not the tag itself: only a table has a tag that is not its Lean type.
     def lean_text(type) = type == TABLE ? PAIRS : type
