@@ -304,6 +304,13 @@ check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
 rescue Calcite::Error => e
   check(e.message.match?(/nonzero|nonnegative/), "#{expr}: #{e.message}")
 end
+# Not only the last local of a fact: assigning the index drops `i < ws.size` although the list is named after it.
+begin
+  Calcite.from_source("#: (Array[String]) -> String\ndef f(ws)\n  i = 0\n  x = \"\"\n  while i >= 0 && i < ws.size\n    i += 1\n    x = i >= 0 ? ws[i] : x\n  end\n  x\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.include?("a guard has shown to be within the list"), e.message)
+end
 # Not quadratic: 50 more loop facts may not cost much more than the same loop with two. A ratio, not a clock, so a slow runner passes.
 loop_source = lambda do |extra|
   locals = (0...extra).map { |k| "j#{k}" }

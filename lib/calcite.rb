@@ -340,22 +340,29 @@ class Calcite
     fail_at(n, "unsupported recursive call inside a loop") unless self_calls(n, @current).empty?
     # Not every fact: only bounds checks. `nonzero`, `same_size` and counts would let guarded loops compile more than index reads.
     live = Set.new(facts_of(n.predicate, true).select { |kind, *| LOOP_FACTS.include?(kind) })
+    base = @facts
+    base_held = @loop_held
+    # Not a rebuild per statement: a fact is removed once, when a local it names is assigned.
+    by_local = Hash.new { |h, k| h[k] = [] }
+    live.each { |fact| fact.drop(1).each { |local| by_local[local] << fact } }
+    current = base | live
+    held = (base_held || Set.new) | (live - base)
     steps = stmts.map do |s|
       unless (s.is_a?(Ast::LocalVariableWriteNode) || s.is_a?(Ast::LocalVariableOperatorWriteNode)) && env.key?(s.name)
         fail_at(s, "expected an assignment to an existing local")
       end
       # Not the whole body: the test held at the start, so a statement may rely on it until one of its locals is assigned.
-      saved = @facts
-      saved_held = @loop_held
-      @facts = saved | live
-      @loop_held = (@loop_held || Set.new) | (live - saved)
+      @facts = current
+      @loop_held = held
       begin
         value, type = write_value(s, env)
       ensure
-        @facts = saved
-        @loop_held = saved_held
+        @facts = base
+        @loop_held = base_held
       end
-      live = Set.new(live.reject { |_, *locals| locals.include?(s.name) })
+      dead = by_local.delete(s.name).to_a.reject { |fact| base.include?(fact) }
+      current.subtract(dead)
+      held.subtract(dead)
       value = coerce(s, [value, type], env[s.name])
       (updates[s.name] ||= []) << s
       "let #{local(s.name)} := #{value};"
