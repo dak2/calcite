@@ -20,15 +20,19 @@ class Calcite
   NULLABLE = [OPTION, NIL].freeze
   # Not in NULLABLE: an integer and a pair meet nil as different Options.
   PAIR_OPTION = "Option (#{PAIR})".freeze
-  # Not a pair of strings or an Int × String: only a name with a number is a signature type so far.
+  # Not an Int × String: only a name with a number, or two strings, are signature types besides the integer pair.
   STRING_INT_PAIR = "#{STRING} × #{INT}".freeze
   STRING_INT_PAIRS = "List (#{STRING_INT_PAIR})".freeze
   STRING_INT_OPTION = "Option (#{STRING_INT_PAIR})".freeze
+  STRING_PAIR = "#{STRING} × #{STRING}".freeze
+  STRING_PAIRS = "List (#{STRING_PAIR})".freeze
+  STRING_PAIR_OPTION = "Option (#{STRING_PAIR})".freeze
   TYPES = { "Integer" => INT, "bool" => BOOL, "String" => STRING, "Array[Integer]" => INTS,
             "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
             "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS,
             "[String, Integer]" => STRING_INT_PAIR, "Array[[String, Integer]]" => STRING_INT_PAIRS,
-            "[String, Integer]?" => STRING_INT_OPTION }.freeze
+            "[String, Integer]?" => STRING_INT_OPTION,
+            "[String, String]" => STRING_PAIR, "Array[[String, String]]" => STRING_PAIRS, "[String, String]?" => STRING_PAIR_OPTION }.freeze
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
   # Not TYPES minus the rest: a new signature type would widen what inference may guess.
   DOMAIN = [INT, BOOL, STRING, INTS].freeze
@@ -42,12 +46,11 @@ class Calcite
 
   # Not parsed from text: the pairs are listed once, here. pair_parts answers nil and pair_list? false for anything else, such as a partition or a nested list; option_of and pair_default raise on an unknown pair.
   # Not Int × String yet: no operation needs it.
-  STRING_PAIR = "#{STRING} × #{STRING}".freeze
   PairInfo = Data.define(:parts, :list, :option, :default)
   PAIR_INFO = {
     PAIR => PairInfo.new([INT, INT].freeze, PAIRS, PAIR_OPTION, "(0, 0)".freeze),
     STRING_INT_PAIR => PairInfo.new([STRING, INT].freeze, STRING_INT_PAIRS, STRING_INT_OPTION, '("", 0)'.freeze),
-    STRING_PAIR => PairInfo.new([STRING, STRING].freeze, "List (#{STRING_PAIR})".freeze, "Option (#{STRING_PAIR})".freeze, '("", "")'.freeze)
+    STRING_PAIR => PairInfo.new([STRING, STRING].freeze, STRING_PAIRS, STRING_PAIR_OPTION, '("", "")'.freeze)
   }.freeze
 
   module Types

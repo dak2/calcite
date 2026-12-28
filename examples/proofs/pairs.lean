@@ -80,3 +80,13 @@ theorem first_minor_example : first_minor ["a", "b"] [30, 17] = some ("b", 17) :
 theorem first_minor_none : first_minor ["a"] [30] = none := by decide
 theorem non_adults_example : non_adults ["a", "b"] [30, 17] = [("b", 17)] := by decide
 theorem adult_count_example : adult_count ["a", "b"] [30, 17] = 1 := by decide
+
+theorem same_names_example : same_names ["a", "b"] ["a", "c"] = 1 := by decide
+theorem longer_than_partner_example : longer_than_partner ["ab", "c"] ["a", "cc"] = 1 := by decide
+theorem paired_names_example : paired_names ["a", "b"] ["c", "d"] = [("a", "c"), ("b", "d")] := by decide
+theorem paired_names_mismatch : paired_names ["a"] [] = [] := by decide
+theorem all_alike_example : all_alike? ["a", "b"] ["a", "b"] = true := by decide
+theorem shortest_pair_example : shortest_pair ["ab", "c", "d"] ["x", "yz", "w"] = some ("d", "w") := by decide
+theorem first_other_example : first_other [("a", "b")] = "b" := by decide
+
+theorem longest_pair_example : longest_pair ["ab", "c", "de"] ["x", "yz", "w"] = some ("ab", "x") := by decide

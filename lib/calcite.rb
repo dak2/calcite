@@ -104,7 +104,7 @@ class Calcite
     comment = @comments[line]
     return unless comment&.start_with?("#:")
     @comments.delete(line)
-    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\]|Array\[String\]|\[Integer, Integer\]|\[String, Integer\]|Array\[\[String, Integer\]\])\z/.match(comment)
+    match = /\A#:\s*\(([^()]*)\)\s*->\s*(Integer\??|bool|String|Array\[Integer\]|Array\[String\]|\[Integer, Integer\]|\[String, Integer\]|Array\[\[String, Integer\]\]|\[String, String\]|Array\[\[String, String\]\])\z/.match(comment)
     fail_at(node, "invalid signature") unless match
     args = match[1].strip
     # Not split(","): a pair type `[Integer, Integer]` contains a comma.
@@ -424,10 +424,10 @@ class Calcite
   def counted_param(block)
     params = block.parameters
     return unless params
-    fail_at(block, "expected explicit distinct block parameters") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
+    fail_at(block, "expected one explicit block parameter") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
     only = params.parameters&.requireds
-    fail_at(block, "expected explicit distinct block parameters") unless only&.size == 1 && params.parameters.children == only
-    fail_at(block, "expected explicit distinct block parameters") unless only.first.is_a?(Ast::RequiredParameterNode)
+    fail_at(block, "expected one explicit block parameter") unless only&.size == 1 && params.parameters.children == only
+    fail_at(block, "expected one explicit block parameter") unless only.first.is_a?(Ast::RequiredParameterNode)
     only.first.name
   end
 
@@ -729,7 +729,8 @@ class Calcite
   # Not Ruby's padding: a shorter argument gives nil pairs, so equal sizes must be proved by a guard.
   # Not a value: the result is an Enumerator-like chain, so it only feeds a block call or `to_a`.
   def zipped_pairs(node, env)
-    return [named_zip_list(node, env), STRING_INT_PAIRS] if named_zip?(node, env)
+    pair = zip_pair(node, env)
+    return [named_zip_list(node, env, pair), list_of(pair)] if pair
 
     args = node.arguments&.arguments || []
     fail_at(node, "unsupported safe navigation") if node.safe_navigation?
@@ -741,27 +742,30 @@ class Calcite
     ["(List.zip #{expect(left, env, INTS)} #{expect(right, env, INTS)})", PAIRS]
   end
 
-  def named_zip?(node, env)
-    return false unless zip_call?(node)
+  # Not a guess at strings: the right local makes two strings only when it is already known to be strings.
+  # A variable still open between types takes the integer reading, as the weights of a string array.
+  def zip_pair(node, env)
+    return nil unless zip_call?(node)
 
     args = node.arguments&.arguments || []
     left = node.receiver
-    return false unless left.is_a?(Ast::LocalVariableReadNode) && args.one? && args.first.is_a?(Ast::LocalVariableReadNode)
-    return false unless settled(env[left.name]) == STRINGS
+    return nil unless left.is_a?(Ast::LocalVariableReadNode) && args.one? && args.first.is_a?(Ast::LocalVariableReadNode)
+    return nil unless settled(env[left.name]) == STRINGS
 
-    # Not a guess: a variable still open between types takes the integer reading, as the weights of a string array.
     right = env[args.first.name]
+    return STRING_PAIR if settled(right) == STRINGS
+
     constrain(node, [right], [[INTS]]) if @constraints && right.is_a?(Array) && right.size > 1 && right.include?(INTS)
-    resolved(right) == INTS
+    resolved(right) == INTS ? STRING_INT_PAIR : nil
   end
 
   # Not Ruby's padding: sizes must be proved equal, as for integer zip.
-  def named_zip_list(zip, env)
+  def named_zip_list(zip, env, pair)
     left = zip.receiver
     right = zip.arguments.arguments.first
     fail_at(zip, "unsupported safe navigation") if zip.safe_navigation?
     fail_at(zip, "zip needs two array locals guarded by xs.size == ys.size") unless @facts.include?([:same_size, *[left.name, right.name].sort])
-    "(List.zip #{expect(left, env, STRINGS)} #{expect(right, env, INTS)})"
+    "(List.zip #{expect(left, env, STRINGS)} #{expect(right, env, list_of(pair_parts(pair).last))})"
   end
 
   # Not a Range value: Ruby's Range is not an Array, so a range only feeds a block call, `to_a` or `sum`.
@@ -882,7 +886,7 @@ class Calcite
     args = n.arguments&.arguments || []
     fail_at(n, "expected select, reject, count, all?, any?, none? or map on an array of strings") unless STRING_BLOCKS.include?(n.name) && args.empty?
     param = counted_param(n.block)
-    fail_at(n.block, "expected explicit distinct block parameters") unless param
+    fail_at(n.block, "expected one explicit block parameter") unless param
     body = n.block.body
     fail_at(n.block, "expected a single block expression") unless body.is_a?(Ast::StatementsNode) && body.body.size == 1
     inner = env.merge(param => STRING)
