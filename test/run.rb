@@ -48,6 +48,23 @@ zipped = "#: (Array[String]) -> Integer\ndef f(names); ages = []; names.size == 
 [zipped, "#{zipped}def bump(n); n + 1; end\n", "def bump(n); n + 1; end\n#{zipped}"].each { |src| Calcite.from_source(src) }
 twice = "#: (Array[String]) -> Integer\ndef f(x); y = []; return 0 unless x.size == y.size; x.zip(y).sum { |a, b| b } + x.zip(y).sum { |a, b| b }; end\n"
 [twice, "#{twice}def bump(n); n + 1; end\n", "def bump(n); n + 1; end\n#{twice}"].each { |src| Calcite.from_source(src) }
+# Not an unseen caller: a parameter that only a caller shows to be integers still weighs the names.
+param = "def f(y); x = [\"a\"]; return 0 unless x.size == y.size; x.zip(y).sum { |a, b| b }; end\n"
+["#{param}def g; f([1]); end\n", "def g; f([1]); end\n#{param}"].each { |src| check(Calcite.from_source(src).definitions.include?("(v_y : List Int)"), src) }
+begin
+  Calcite.from_source("#{param}def g; f([\"b\"]); end\n")
+  check(false, "string weights were accepted")
+rescue Calcite::Error => e
+  check(e.message.include?("incompatible types"), e.message)
+end
+# Not swapped or inverted: each zipped block binds the name first and the number second, and keeps its own operation.
+[["sum { |n, a| a }", "List.sum ((List.zip v_ns v_as).map"], ["count { |n, a| a > 0 }", "List.length ((List.zip v_ns v_as).filter"],
+ ["all? { |n, a| a > 0 } ? 1 : 0", ".all (fun (pair : String × Int)"], ["any? { |n, a| a > 0 } ? 1 : 0", ".any (fun (pair : String × Int)"],
+ ["none? { |n, a| a > 0 } ? 1 : 0", "(!((List.zip v_ns v_as).any (fun (pair : String × Int)"]].each do |call, text|
+  source = "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, as)\n  ns.size == as.size ? ns.zip(as).#{call} : 0\nend\n"
+  lean = Calcite.from_source(source).definitions
+  check(lean.include?(text) && lean.include?("let v_n : String := pair.1; let v_a : Int := pair.2;"), "#{call}: #{lean}")
+end
 # Not a later error: a count's own error comes first.
 begin
   Calcite.from_source("#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.take(1 / 0); end")
