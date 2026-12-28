@@ -100,3 +100,23 @@ theorem top_two_length (names : List String) : (top_two names).length <= 2 := by
   omega
 
 theorem name_or_unknown_before_start : name_or_unknown ["a", "b"] (-3) = "?" := by decide
+
+theorem known_name_example : known_name? ["a", "b"] "b" = true := by decide
+theorem name_count_example : name_count ["a", "b", "a"] "a" = 2 := by decide
+theorem name_position_example : name_position ["a", "b"] "b" = 1 := by decide
+theorem name_position_missing : name_position ["a"] "z" = -1 := by decide
+theorem after_first_example : after_first ["a", "b"] = ["b"] := by decide
+theorem first_three_length (names : List String) : (first_three names).length <= 3 := by
+  simp [first_three]
+  omega
+
+theorem name_slot_example : name_slot ["a", "b"] "b" = 1 := by decide
+theorem take_names_example : take_names ["a", "b", "c"] 2 = ["a", "b"] := by decide
+theorem drop_names_example : drop_names ["a", "b", "c"] 2 = ["c"] := by decide
+-- Not decide: String order is not reducible by the kernel; values are checked against Ruby.
+theorem sorted_names_length (names : List String) : (sorted_names names).length = names.length := by
+  simp [sorted_names, List.length_mergeSort]
+theorem distinct_names_example : distinct_names ["b", "a", "b"] = ["b", "a"] := by decide
+theorem alphabetical_first_empty : alphabetical_first [] = "" := by decide
+
+theorem distinct_first_example : distinct_first ["b", "a", "b"] = "b" := by decide
