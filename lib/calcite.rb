@@ -1062,6 +1062,8 @@ class Calcite
   # Not 2**63 for results: Ruby raises ArgumentError once a repeated or collected array is too big.
   def list_count(arg, env, limit: 2**63)
     return arg.value.to_s if arg.is_a?(Ast::IntegerNode) && arg.value >= 0 && arg.value < limit
+    # Not the guard error first: the count's own error is more specific, and an accepted count compiles the same.
+    expect(arg, env, INT) unless arg.is_a?(Ast::LocalVariableReadNode)
     # Not a loop test: it proves a read in bounds, and a count would size the output.
     unless arg.is_a?(Ast::LocalVariableReadNode) && @facts.include?([:nonnegative, arg.name]) && !@loop_held&.include?([:nonnegative, arg.name])
       fail_at(arg, "expected a count proved nonnegative by a guard")
@@ -1401,6 +1403,10 @@ class Calcite
       when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
       when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
       when :reverse then return ["(List.reverse #{left})", type] if args.empty?
+      when :include? then return ["(List.contains #{left} #{expect(args.first, env, STRING)})", BOOL] if args.size == 1
+      when :count then return ["(Int.ofNat (List.count #{expect(args.first, env, STRING)} #{left}))", INT] if args.size == 1
+      when :index, :find_index then return list_index_of(left, expect(args.first, env, STRING)) if args.size == 1
+      when :take, :drop then return ["(List.#{n.name} #{list_count(args.first, env)} #{left})", type] if args.size == 1
       # Not a stable-sort concern: equal strings are identical, so any order of ties gives the same array.
       when :sort then return ["(List.mergeSort #{left} (fun (a : String) (b : String) => decide (a <= b)))", type] if args.empty?
       when :uniq then return ["(List.eraseDups #{left})", type] if args.empty?

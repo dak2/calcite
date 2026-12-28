@@ -406,6 +406,48 @@ def tail_names(names, n)
   n >= 0 ? names.last(n) : []
 end
 
+#: (Array[String], String) -> bool
+def known_name?(names, name)
+  names.include?(name)
+end
+
+#: (Array[String], String) -> Integer
+def name_count(names, name)
+  names.count(name)
+end
+
+#: (Array[String], String) -> Integer
+def name_position(names, name)
+  i = names.index(name)
+  i.nil? ? -1 : i
+end
+
+#: (Array[String]) -> Array[String]
+def after_first(names)
+  names.drop(1)
+end
+
+#: (Array[String]) -> Array[String]
+def first_three(names)
+  names.take(3)
+end
+
+#: (Array[String], String) -> Integer
+def name_slot(names, name)
+  i = names.find_index(name)
+  i.nil? ? -1 : i
+end
+
+#: (Array[String], Integer) -> Array[String]
+def take_names(names, n)
+  n >= 0 ? names.take(n) : []
+end
+
+#: (Array[String], Integer) -> Array[String]
+def drop_names(names, n)
+  n >= 0 ? names.drop(n) : []
+end
+
 #: (Array[String]) -> Array[String]
 def sorted_names(names)
   names.sort

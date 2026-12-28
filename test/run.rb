@@ -43,6 +43,14 @@ mixed = Calcite.from_source(<<~RUBY).definitions
 RUBY
 check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
 
+# Not a later error: a count's own error comes first.
+begin
+  Calcite.from_source("#: (Array[Integer]) -> Array[Integer]\ndef f(xs); xs.take(1 / 0); end")
+  check(false, "take(1 / 0) was accepted")
+rescue Calcite::Error => e
+  check(e.message.include?("2:24: expected a nonzero integer literal"), e.message)
+end
+
 # Not a text match: `[]` takes the expected string array type in branches, returns, loops, cases and arguments.
 empty_array_cases = [
   "def f(ws, n); n > 0 ? [] : ws; end",
@@ -389,6 +397,14 @@ end
   source = "#: (Integer, Integer) -> Integer\ndef f(a, i)\n  if i > 0\n    a#{"#{op}i" * 16}\n  else\n    0\n  end\nend"
   check(Calcite.from_source(source).definitions.bytesize < 5000, "chained #{op} doubles its text")
 end
+# Not a new row for unknown receivers: only a known string array gets include?, count, index, take and drop.
+{ "def f(a); a.include?(\"x\"); end" => "«f» (v_a : String) : Bool",
+  "def f(a); a.include?(1); end" => "«f» (v_a : List Int) : Bool",
+  "def f(a); a.take(2); end" => "«f» (v_a : List Int) : List Int",
+  "def f(a); a.count(1); end" => "«f» (v_a : List Int) : Int",
+  "def f; [\"a\"].include?(\"a\"); end" => "«f»  : Bool",
+  "def f(i); [\"a\", \"b\"].take(2).size + i; end" => "«f» (v_i : Int) : Int" }.each do |source, signature|
+end
 # Not kept through a reassignment: sort and uniq keep a proved list nonempty only until the list is assigned.
 %w[sort uniq].each do |op|
   source = "#: (Array[String], Array[String]) -> String\ndef f(xs, other)\n  n = 0\n  r = \"\"\n  while !xs.empty? && n < 1\n    xs = other\n    r = xs.#{op}.first\n    n += 1\n  end\n  r\nend"
@@ -540,7 +556,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, concatenated: wlists.product, name_or_unknown: wlists.product((-6..6).to_a), top_two: wlists.product, bottom_two: wlists.product, head_names: wlists.product((-1..9).to_a), tail_names: wlists.product((-1..9).to_a), appended: wlists.product(texts), sorted_names: wlists.product, distinct_first: wlists.product, distinct_names: wlists.product, alphabetical_first: wlists.product, repeated: texts.product((-1..3).to_a), pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, concatenated: wlists.product, name_or_unknown: wlists.product((-6..6).to_a), top_two: wlists.product, bottom_two: wlists.product, head_names: wlists.product((-1..9).to_a), tail_names: wlists.product((-1..9).to_a), known_name?: wlists.product(["a", "", "x", "ab", "b", "é"]), name_count: wlists.product(["a", "", "x", "ab", "b"]), name_position: wlists.product(["a", "", "x", "ab", "cab", "b"]), name_slot: wlists.product(["a", "", "x", "ab", "cab", "b"]), after_first: wlists.product, first_three: wlists.product, take_names: wlists.product((-1..5).to_a), drop_names: wlists.product((-1..5).to_a), appended: wlists.product(texts), sorted_names: wlists.product, distinct_first: wlists.product, distinct_names: wlists.product, alphabetical_first: wlists.product, repeated: texts.product((-1..3).to_a), pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,

@@ -224,11 +224,12 @@ class Calcite
                  fail_at(n, "expected an Integer? or [Integer, Integer]? value. Supply a signature with --rbs FILE") unless [OPTION, PAIR_OPTION].include?(receiver)
                  BOOL
                when :include?
-                 constrain(n, operands, [[STRING, STRING], [INTS, INT]])
+                 # Not a new row: an unknown receiver stays a String or integer array, so no signature changes.
+                 constrain(n, operands, settled(receiver) == STRINGS ? [[STRINGS, STRING]] : [[STRING, STRING], [INTS, INT]])
                  BOOL
                when :count, :index, :find_index
                  fail_at(n, "expected one argument") unless args.size == 1
-                 constrain(n, operands, [[INTS, INT]])
+                 constrain(n, operands, settled(receiver) == STRINGS ? [[STRINGS, STRING]] : [[INTS, INT]])
                  n.name == :count ? INT : OPTION
                when :length, :size, :empty?
                  constrain(n, operands, [[STRING], [INTS], [PAIRS], [STRINGS]])
@@ -275,8 +276,13 @@ class Calcite
                    INT
                  end
                when :take, :drop
-                 constrain(n, operands, [[INTS, INT]])
-                 INTS
+                 if settled(receiver) == STRINGS
+                   constrain(n, operands, [[STRINGS, INT]])
+                   STRINGS
+                 else
+                   constrain(n, operands, [[INTS, INT]])
+                   INTS
+                 end
                when :rotate
                  args.empty? ? equal_types(n, receiver, INTS) : constrain(n, operands, [[INTS, INT]])
                  INTS
