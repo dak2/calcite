@@ -101,6 +101,18 @@ theorem top_two_length (names : List String) : (top_two names).length <= 2 := by
 
 theorem name_or_unknown_before_start : name_or_unknown ["a", "b"] (-3) = "?" := by decide
 
+theorem total_chars_weighted_example : total_chars_weighted ["ab", "c"] [3, 4] = 10 := by decide
+theorem total_chars_weighted_mismatch : total_chars_weighted ["ab"] [] = 0 := by decide
+theorem name_scores_example : name_scores ["ab", "c"] [3, 4] = [5, 5] := by decide
+theorem long_names_count_example : long_names_count ["ab", "c"] [1, 4] = 1 := by decide
+theorem all_named_ages_example : all_named_ages? ["ab", "c"] [1, 4] = true := by decide
+theorem some_named_age_example : some_named_age? ["bob"] [2] = true := by decide
+theorem no_named_age_example : no_named_age? ["ab", ""] [1, 4] = false := by decide
+
+theorem name_scores_length (names : List String) (weights : List Int) (h : names.length = weights.length) :
+    (name_scores names weights).length = names.length := by
+  simp [name_scores, h]
+
 theorem known_name_example : known_name? ["a", "b"] "b" = true := by decide
 theorem name_count_example : name_count ["a", "b", "a"] "a" = 2 := by decide
 theorem name_position_example : name_position ["a", "b"] "b" = 1 := by decide
