@@ -269,6 +269,69 @@ check(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started < 8, "inference 
 rescue Calcite::Error => e
   check(e.message.start_with?(position), e.message)
 end
+# Not the whole receiver: a guarded first, last or [0] inside `(...).first.nil?` is still proved.
+["([ys[0]] + ws).first.nil?", "(ws + [ys.first]).last.nil?"].each do |expr|
+  source = "#: (Array[Integer], Array[Integer]) -> bool\ndef f(ws, ys)\n  if !ys.empty?\n    #{expr}\n  else\n    false\n  end\nend"
+  check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+end
+# Not leaked: a user helper named first/last, in either order, and non-integer arrays keep main's behaviour.
+helper = "def first; ys = [4]; ys.empty? ? nil : ys[0]; end"
+["def f; first().nil?; end\n#{helper}", "#{helper}\ndef f; first().nil?; end"].each do |source|
+  Calcite.from_source(source)
+rescue Calcite::Error => e
+  raise "rejected #{source}: #{e.message}"
+end
+check(Calcite.from_source("#: (Array[Integer]) -> bool\ndef f(ws)\n  i = 0\n  x = true\n  while i >= 0 && i < ws.size\n    x = (ws.last).nil?\n    i += 1\n  end\n  x\nend").definitions.include?("Option.isNone"), "parenthesized last.nil?")
+begin
+  Calcite.from_source("#: (Array[String]) -> bool\ndef f(ws)\n  ws.empty? ? true : ws.first.nil?\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.include?("unsupported String operation nil?"), e.message)
+end
+# Not signature-only: an unannotated method keeps `xs.last.nil?` on the Option inside a guarded loop.
+Calcite.from_source("def d(ws)\n  i = 1\n  x = 0\n  r = ws.last.nil?\n  while i < 3 && !ws.empty?\n    r = ws.last.nil?\n    i += 1\n  end\n  x\nend")
+# Not narrowed by the loop test: conditional and nullable-local receivers of nil? keep their Option.
+["(i == 0 ? ws.first : ws.last).nil?", "(case i when 0 then ws.first else ws.last end).nil?"].each do |expr|
+  source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  i = 0\n  x = true\n  while i >= 0 && i < ws.size\n    x = #{expr}\n    i += 1\n  end\n  x\nend"
+  check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+end
+source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  x = ws.first\n  i = 0\n  b = true\n  while i < 2 && !x.nil?\n    b = (x).nil?\n    i += 1\n  end\n  b\nend"
+check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+# Not more than bounds: a loop test proves reads in bounds, not divisors or counts, so output cannot multiply.
+["ws[i]#{"/i" * 19}", "ws.take(i).size", "ws.last(i).size"].each do |expr|
+  Calcite.from_source("#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n  while i >= 0 && i < ws.size\n    x = #{expr}\n    i += 1\n  end\n  x\nend")
+  raise "accepted #{expr}"
+rescue Calcite::Error => e
+  check(e.message.match?(/nonzero|nonnegative/), "#{expr}: #{e.message}")
+end
+# Not quadratic: 50 more loop facts may not cost much more than the same loop with two. A ratio, not a clock, so a slow runner passes.
+loop_source = lambda do |extra|
+  locals = (0...extra).map { |k| "j#{k}" }
+  guard = (["i >= 0", "i < ws.size"] + locals.map { |l| "#{l} >= 0" }).join(" && ")
+  "#: (Array[Integer]) -> Integer\ndef f(ws)\n  i = 1\n  x = 0\n#{locals.map { |l| "  #{l} = 1\n" }.join}  while #{guard}\n#{(0...2000).map { |k| "    x = x + #{k}\n" }.join}    i += 1\n  end\n  x\nend"
+end
+timed = lambda do |source|
+  (0...3).map do
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    Calcite.from_source(source)
+    Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+  end.min
+end
+check(timed.call(loop_source.call(50)) < 4 * timed.call(loop_source.call(0)), "loop facts compile quadratically")
+# Not any rejection: a bound that stopped holding in the body is reported as a bounds error.
+[["ws, other", "ws = other\n    x = x + ws[i]\n    i += 1"], ["ws", "i += 1\n    j += 1\n    x = x + ws[i]"]].each do |params, body|
+  names = params.split(", ").map { "Array[String]" }.join(", ")
+  source = "#: (#{names}) -> String\ndef f(#{params})\n  i = 0\n  j = 0\n  x = \"\"\n  while i >= 0 && i < ws.size\n    #{body}\n  end\n  x\nend"
+  Calcite.from_source(source)
+  raise "accepted #{source}"
+rescue Calcite::Error => e
+  check(e.message.include?("a guard has shown to be within the list"), "#{source}: #{e.message}")
+end
+# Not narrowed to Int inside a loop: `first.nil?` and `last.nil?` still ask about the Option.
+%w[first last].each do |end_name|
+  source = "#: (Array[Integer]) -> bool\ndef f(ws)\n  i = 0\n  x = true\n  while i >= 0 && i < ws.size\n    x = ws.#{end_name}.nil?\n    i += 1\n  end\n  x\nend"
+  check(Calcite.from_source(source).definitions.include?("Option.isNone"), source)
+end
 # Not a copy of the receiver per call: chained counts stay linear in size.
 chain = "#: (Array[String]) -> Array[String]\ndef f(a)\n  a#{".last(1)" * 18}\nend"
 check(Calcite.from_source(chain).definitions.bytesize < 5000, "chained last(1) doubles its text")
@@ -439,7 +502,7 @@ Dir.mktmpdir do |dir|
                 staged: (-3..9).to_a.product, zero_or_none: (-3..3).to_a.product, assigned_names: (-3..3).to_a.product, greeting: [[]],
                 parenthesised_empty?: wlists.product, branch_empty?: wlists.product(ints), single_item?: wlists.product(ints),
                 has_letters?: stexts.product, has_fields?: stexts.product, no_letters?: stexts.product, some_fields?: stexts.product,
-                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, name_or_unknown: wlists.product((-6..6).to_a), top_two: wlists.product, bottom_two: wlists.product, head_names: wlists.product((-1..9).to_a), tail_names: wlists.product((-1..9).to_a), appended: wlists.product(texts), repeated: texts.product((-1..3).to_a), pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
+                chars_empty_paren?: stexts.product, fields_single?: stexts.product, first_name: wlists.product, last_name: wlists.product, name_at: wlists.product((-2..4).to_a), newest: wlists.product, last_field: stexts.product, first_length: wlists.product, concatenated: wlists.product, name_or_unknown: wlists.product((-6..6).to_a), top_two: wlists.product, bottom_two: wlists.product, head_names: wlists.product((-1..9).to_a), tail_names: wlists.product((-1..9).to_a), appended: wlists.product(texts), repeated: texts.product((-1..3).to_a), pair_joined: stexts.product(stexts), mixed_size: stexts.product((-1..2).to_a), id_list: ilists.product, labels: ilists.product, parity_names: ilists.product, countdown_text: (-1..4).map { |i| [i] }, digit_count: ilists.product, emptied_after: wlists.product((-1..4).to_a), emptied_counted: wlists.product((-1..4).to_a), cleared: wlists.product, same_chars?: stexts.product(stexts), split_bab: stexts.product, backwards: wlists.product, palindromic?: wlists.product, flipped_path: stexts.product + ["usr/local/bin", "/a/", "a//b", "/"].map { |t| [t] },
                 split_commas: stexts.product, split_ab: stexts.product, split_aab: stexts.product, split_dashes: stexts.product,
                 split_accent: stexts.product, letters: stexts.product, spaced: stexts.product, field_count: stexts.product, longer_than: wlists.product(ints), words_after: wlists.product,
                 contains_text: pairs, quote: texts.product, characters: texts.product,

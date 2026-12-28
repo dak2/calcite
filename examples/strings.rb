@@ -370,6 +370,17 @@ def repeated(name, count)
   names
 end
 
+#: (Array[String]) -> String
+def concatenated(names)
+  i = 0
+  text = ""
+  while i >= 0 && i < names.size
+    text = text + names[i]
+    i += 1
+  end
+  text
+end
+
 #: (Array[String], Integer) -> String
 def name_or_unknown(names, i)
   names.fetch(i, "?")
