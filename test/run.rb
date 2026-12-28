@@ -63,6 +63,50 @@ end
 named = "#: ([String, Integer]?) -> Integer\ndef f(p); p.nil? ? 0 : p[1]; end"
 narrowed = Calcite.from_source(named).definitions
 check(narrowed.include?("(Option.isNone v_p)") && narrowed.include?('(Option.getD v_p ("", 0))'), narrowed)
+# Not a partial guard: every pair block over names.zip(ages) needs the size guard, and compiles with it.
+zip_calls = { sum: "ns.zip(xs).sum { |n, a| a }", map: "ns.zip(xs).map { |n, a| a }.size", count: "ns.zip(xs).count { |n, a| a > 0 }",
+              all: "ns.zip(xs).all? { |n, a| a > 0 } ? 1 : 0", any: "ns.zip(xs).any? { |n, a| a > 0 } ? 1 : 0", none: "ns.zip(xs).none? { |n, a| a > 0 } ? 1 : 0",
+              select: "ns.zip(xs).select { |n, a| a > 0 }.size", reject: "ns.zip(xs).reject { |n, a| a > 0 }.size",
+              find: "ns.zip(xs).find { |n, a| a > 0 }.nil? ? 0 : 1", detect: "ns.zip(xs).detect { |n, a| a > 0 }.nil? ? 0 : 1",
+              min_by: "ns.zip(xs).min_by { |n, a| a }.nil? ? 0 : 1", max_by: "ns.zip(xs).max_by { |n, a| a }.nil? ? 0 : 1",
+              projection: "ns.zip(xs).sum { |p| p[1] }", to_a: "ns.zip(xs).to_a.size" }
+zip_calls.each do |name, call|
+  head = "#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n"
+  Calcite.from_source("#{head}  ns.size == xs.size ? #{call} : 0\nend\n")
+  begin
+    Calcite.from_source("#{head}  #{call}\nend\n")
+    check(false, "#{name} was accepted without its guard")
+  rescue Calcite::Error => e
+    check(e.message.include?("zip needs two array locals guarded"), "#{name}: #{e.message}")
+  end
+end
+# Not a reordered or inverted block: each zipped block keeps its own operation, order, projection and tie rule.
+zipped = "(List.zip v_ns v_xs)"
+pair_fn = ->(body) { "(fun (pair : String × Int) => let v_n : String := pair.1; let v_a : Int := pair.2; #{body})" }
+positive = "(decide (v_a > (0 : Int)))"
+{ "ns.zip(xs).select { |n, a| a > 0 }.size" => "(Int.ofNat (List.length (#{zipped}.filter #{pair_fn.call(positive)})))",
+  "ns.zip(xs).reject { |n, a| a > 0 }.size" => "(Int.ofNat (List.length (#{zipped}.filter #{pair_fn.call("(!#{positive})")})))",
+  "ns.zip(xs).find { |n, a| a > 0 }.nil? ? 0 : 1" => "(if (Option.isNone (#{zipped}.find? #{pair_fn.call(positive)})) then (0 : Int) else (1 : Int))",
+  "ns.zip(xs).detect { |n, a| a > 0 }.nil? ? 0 : 1" => "(if (Option.isNone (#{zipped}.find? #{pair_fn.call(positive)})) then (0 : Int) else (1 : Int))",
+  "ns.zip(xs).map { |n, a| a + 1 }.sum" => "(List.sum (#{zipped}.map #{pair_fn.call("(v_a + (1 : Int))")}))",
+  "ns.zip(xs).sum { |p| p[1] }" => "(List.sum (#{zipped}.map (fun (v_p : String × Int) => (v_p).2)))",
+  "ns.zip(xs).count { |p| p[0].empty? }" => "(Int.ofNat (List.length (#{zipped}.filter (fun (v_p : String × Int) => (String.isEmpty (v_p).1)))))" }.each do |call, term|
+  lean = Calcite.from_source("#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? #{call} : 0\nend\n").definitions
+  check(lean.include?(" then #{term} else (0 : Int))"), "#{call}: #{lean}")
+end
+{ "min_by" => "<", "max_by" => ">" }.each do |call, compare|
+  lean = Calcite.from_source("#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).#{call} { |n, a| a }.nil? ? 0 : 1 : 0\nend\n").definitions
+  check(lean.include?("then m_item else m_best") && lean.include?("(decide (m_key m_item #{compare} m_key m_best))") && lean.include?("match #{zipped} with"), lean)
+end
+# Not an accident: a map block over names and numbers may build integer pairs, as a map over integers does, but never name and number pairs.
+built = Calcite.from_source("def f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).map { |n, a| [a, a + 1] } : []\nend\n", rbs: "class Object\n  def f: (Array[String], Array[Integer]) -> Array[[Integer, Integer]]\nend\n").definitions
+check(built.include?("(v_a, (v_a + (1 : Int)))") && built.include?("List (Int × Int)"), built)
+begin
+  Calcite.from_source("def f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).map { |n, a| [n, a] } : []\nend\n", rbs: "class Object\n  def f: (Array[String], Array[Integer]) -> Array[[String, Integer]]\nend\n")
+  check(false, "a name and number pair was built")
+rescue Calcite::Error => e
+  check(e.message.include?("expected Int, got String"), e.message)
+end
 # Not an integer-only inference: a name and a number read the same beside an unannotated helper, before or after it.
 helper = "def h(x); x + 1; end\n"
 { "#: ([String, Integer]) -> String\ndef f(p); p[0]; end\n" => "(v_p : String × Int) : String",

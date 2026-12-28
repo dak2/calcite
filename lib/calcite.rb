@@ -424,10 +424,10 @@ class Calcite
   def counted_param(block)
     params = block.parameters
     return unless params
-    fail_at(block, "expected one explicit block parameter") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
+    fail_at(block, "expected explicit distinct block parameters") unless params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
     only = params.parameters&.requireds
-    fail_at(block, "expected one explicit block parameter") unless only&.size == 1 && params.parameters.children == only
-    fail_at(block, "expected one explicit block parameter") unless only.first.is_a?(Ast::RequiredParameterNode)
+    fail_at(block, "expected explicit distinct block parameters") unless only&.size == 1 && params.parameters.children == only
+    fail_at(block, "expected explicit distinct block parameters") unless only.first.is_a?(Ast::RequiredParameterNode)
     only.first.name
   end
 
@@ -812,7 +812,7 @@ class Calcite
 
     pairs = pair_list?(list_type)
     list = coerce(n.receiver, [list, list_type], INTS) unless pairs
-    fail_at(n, "expected sum, map, select, count or a Boolean test on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
+    fail_at(n, "expected sum, map, select, reject, count, all?, any?, none?, find, detect, min_by or max_by on an array of pairs") if pairs && !PAIR_BLOCKS.include?(n.name)
     block = n.block
     params = block.parameters
     if params.is_a?(Ast::BlockParametersNode) && params.locals.empty?
@@ -821,7 +821,7 @@ class Calcite
     end
     unless names&.size&.between?(1, pairs ? 2 : 1) && names.all?(Ast::RequiredParameterNode) &&
            args.children == names && names.map(&:name).uniq.size == names.size
-      fail_at(block, "expected explicit distinct block parameters")
+      fail_at(block, pairs ? "expected one or two explicit distinct block parameters" : "expected explicit distinct block parameters")
     end
     param = names.first
     unless block.body.is_a?(Ast::StatementsNode) && block.body.body.size == 1
@@ -882,7 +882,7 @@ class Calcite
     args = n.arguments&.arguments || []
     fail_at(n, "expected select, reject, count, all?, any?, none? or map on an array of strings") unless STRING_BLOCKS.include?(n.name) && args.empty?
     param = counted_param(n.block)
-    fail_at(n.block, "expected one explicit block parameter") unless param
+    fail_at(n.block, "expected explicit distinct block parameters") unless param
     body = n.block.body
     fail_at(n.block, "expected a single block expression") unless body.is_a?(Ast::StatementsNode) && body.body.size == 1
     inner = env.merge(param => STRING)
