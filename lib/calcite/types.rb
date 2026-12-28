@@ -40,7 +40,7 @@ class Calcite
   ELEMENT_DEFAULTS = { INT => "0".freeze, PAIR => "(0, 0)".freeze, STRING => '""'.freeze }.freeze
   LISTS = { INT => INTS, STRING => STRINGS, PAIR => PAIRS }.freeze
 
-  # Not parsed from text: the pairs are listed once, here. pair_parts and pair_list? answer nil for anything else, such as a partition or a nested list; option_of and pair_default raise on an unknown pair.
+  # Not parsed from text: the pairs are listed once, here. pair_parts answers nil and pair_list? false for anything else, such as a partition or a nested list; option_of and pair_default raise on an unknown pair.
   # Not Int × String yet: no operation needs it.
   STRING_PAIR = "#{STRING} × #{STRING}".freeze
   PairInfo = Data.define(:parts, :list, :option, :default)

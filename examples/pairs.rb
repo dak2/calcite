@@ -227,3 +227,19 @@ def kept_entry(entry, n)
   end
   entry
 end
+
+def youngest_entry(names, ages)
+  names.size == ages.size ? names.zip(ages).min_by { |name, age| age } : nil
+end
+
+def first_minor(names, ages)
+  names.size == ages.size ? names.zip(ages).find { |name, age| age < 18 } : nil
+end
+
+def non_adults(names, ages)
+  names.size == ages.size ? names.zip(ages).reject { |name, age| age >= 18 } : []
+end
+
+def adult_count(names, ages)
+  names.size == ages.size ? names.zip(ages).select { |name, age| age >= 18 }.size : 0
+end

@@ -74,3 +74,9 @@ theorem adults_example : adults [("a", 17), ("b", 18)] = [("b", 18)] := by decid
 
 theorem kept_entry_example : kept_entry ("a", 1) 3 = ("a", 1) := by
   decide +kernel
+
+theorem youngest_entry_example : youngest_entry ["a", "b", "c"] [30, 17, 17] = some ("b", 17) := by decide
+theorem first_minor_example : first_minor ["a", "b"] [30, 17] = some ("b", 17) := by decide
+theorem first_minor_none : first_minor ["a"] [30] = none := by decide
+theorem non_adults_example : non_adults ["a", "b"] [30, 17] = [("b", 17)] := by decide
+theorem adult_count_example : adult_count ["a", "b"] [30, 17] = 1 := by decide
