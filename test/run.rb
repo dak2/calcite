@@ -43,6 +43,10 @@ mixed = Calcite.from_source(<<~RUBY).definitions
 RUBY
 check(mixed.include?("«bump» (v_n : Int) : Int"), mixed)
 
+# Not a clash: an open list beside a string array is its weights, with or without an unrelated helper.
+zipped = "#: (Array[String]) -> Integer\ndef f(names); ages = []; names.size == ages.size ? names.zip(ages).sum { |n, a| a } : 0; end\n"
+[zipped, "#{zipped}def bump(n); n + 1; end\n", "def bump(n); n + 1; end\n#{zipped}"].each { |src| Calcite.from_source(src) }
+
 # Not a text match: `[]` takes the expected string array type in branches, returns, loops, cases and arguments.
 empty_array_cases = [
   "def f(ws, n); n > 0 ? [] : ws; end",

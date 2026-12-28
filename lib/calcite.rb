@@ -742,8 +742,13 @@ class Calcite
 
     args = node.arguments&.arguments || []
     left = node.receiver
-    left.is_a?(Ast::LocalVariableReadNode) && args.one? && args.first.is_a?(Ast::LocalVariableReadNode) &&
-      settled(env[left.name]) == STRINGS && settled(env[args.first.name]) == INTS
+    return false unless left.is_a?(Ast::LocalVariableReadNode) && args.one? && args.first.is_a?(Ast::LocalVariableReadNode)
+    return false unless settled(env[left.name]) == STRINGS
+
+    # Not a guess: an array whose type is still open takes the integer reading, as the weights of a string array.
+    right = env[args.first.name]
+    constrain(node, [right], [[INTS]]) if @constraints && open_list?(right) && right.include?(INTS)
+    settled(right) == INTS
   end
 
   # Not a stored pair: names.zip(ages) only feeds an integer or Boolean block, so no String × Int value escapes.
