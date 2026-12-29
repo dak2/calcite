@@ -21,6 +21,18 @@ module Shop
     User.new(name: user.name, age: user.age + 1, member: user.member)
   end
 
+  def self.rename(user, name)
+    user.with(name: name)
+  end
+
+  def self.same_person?(a, b)
+    a == b
+  end
+
+  def self.different?(a, b)
+    a != b
+  end
+
   def self.guest(name)
     User.new(name, 0, false)
   end

@@ -903,6 +903,14 @@ Dir.mktmpdir do |dir|
     end
     check(Rules.same_user(after) == after, "same_user #{after.inspect}")
     check(old.birthday(before).to_h == Rules.birthday(after).to_h, "birthday #{before.inspect}")
+    check(old.rename(before, "x#{name}").to_h == Rules.rename(after, "x#{name}").to_h, "rename #{before.inspect}")
+    check(old.same_person?(before, before) == Rules.same_person?(after, after), "same_person? #{before.inspect}")
+    [["#{name}x", age, member], [name, age + 1, member], [name, age, !member], [name.dup, age, member]].each do |n2, a2, m2|
+      check(old.same_person?(before, old::User.new(name: n2, age: a2, member: m2)) ==
+            Rules.same_person?(after, Rules::User.new(name: n2, age: a2, member: m2)), "same_person? #{before.inspect} #{n2.inspect}")
+    end
+    check(old.different?(before, old::User.new(name: name, age: age + 1, member: member)) ==
+          Rules.different?(after, Rules::User.new(name: name, age: age + 1, member: member)), "different? #{before.inspect}")
     check(old.guest(name).to_h == Rules.guest(name).to_h, "guest #{name.inspect}")
   end
   check(Rules::User.members == old::User.members, "record fields")

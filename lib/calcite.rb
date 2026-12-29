@@ -1391,7 +1391,7 @@ class Calcite
     return record_new(n, args, env) if n.name == :new && n.receiver.is_a?(Ast::ConstantReadNode) && @record_decls.key?(n.receiver.name.to_s)
     # Not after the built-in checks: a field may be named zip or split.
     receiver_record = record_receiver(n.receiver, env)
-    return record_field(n, expression(n.receiver, env).first, receiver_record, args) if receiver_record
+    return record_field(n, expression(n.receiver, env).first, receiver_record, args, env) if receiver_record
     if n.block && FOLDS.include?(n.name)
       fail_at(n, "expected one initial value and a block") unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.one?
       return array_fold(n, args.first, env)
@@ -1429,7 +1429,7 @@ class Calcite
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     record = type.is_a?(String) ? @records[type] : nil
-    return record_field(n, left, record, args) if record
+    return record_field(n, left, record, args, env) if record
     # Not infer_operation: its rows know only integer pairs, so a name and a number would fail beside an unannotated helper.
     return infer_operation(n, type, args, env) if @constraints && !named_pair_type?(type)
     return pair_element(n, left, args, type) if pair_parts(type) && n.name == :[]
