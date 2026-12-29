@@ -1,0 +1,101 @@
+require "tmpdir"
+require_relative "../lib/calcite"
+require_relative "../lib/calcite/front"
+
+source = File.read("examples/records.rb")
+signature = File.read("examples/records.rbs")
+lean = Calcite.from_source(source, rbs: signature).definitions
+raise lean unless lean.include?("structure User where\n  «name» : String\n  «age» : Int\n  «member» : Bool\n")
+raise lean unless lean.include?("«adult?» (v_user : Rules.User) : Bool")
+
+shop = "module Shop\n  User = Data.define(:name, :age)\n  def self.age_of(u); u.age; end\nend"
+rbs = "module Shop\n  class User < Data\n    attr_reader name: String\n    attr_reader age: Integer\n  end\n  def self.age_of: (User) -> Integer\nend"
+raise "records baseline" unless Calcite.from_source(shop, rbs: rbs).definitions.include?("(v_u.«age»)")
+# Not only `User`: RBS may print the name as written, qualified.
+qualified = rbs.sub("(User)", "(::Shop::User)")
+raise "qualified name" unless Calcite.from_source(shop, rbs: qualified).definitions.include?("Rules.User")
+
+{
+  [shop, nil] => "needs `class User < Data`",
+  [shop, rbs.sub("name: String\n    attr_reader age: Integer", "age: Integer\n    attr_reader name: String")] => "in order",
+  [shop, rbs.sub("age: Integer", "age: Array[Integer]")] => "unsupported record field type",
+  [shop, rbs.sub("  end\n", "    def twice: () -> Integer\n  end\n")] => "in order",
+  [shop, rbs.sub("class User < Data", "class User < Struct")] => "expected class User < Data",
+  [shop, rbs.sub("class User", "class Other")] => "unknown record Other",
+  [shop, rbs.sub("(User)", "(Other)")] => "unsupported RBS type",
+  [shop.sub("u.age", "u.size"), rbs] => "unsupported record operation size",
+  [shop.sub("u.age", "u.age(1)"), rbs] => "unsupported record operation age",
+  [shop.sub("u.age", "case u\n when u then 1\n else 0\n end"), rbs] => "unsupported record operation ==",
+  [shop.sub("  def self", "  User = 42\n  def self"), rbs] => "duplicate constant",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, :mk)"), rbs.sub("age:", "mk:")] => "expected a symbol field",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, :initialize)"), rbs.sub("age:", "initialize:")] => "expected a symbol field",
+  [shop.gsub("User", "Type"), rbs.gsub("User", "Type")] => "expected a CamelCase record name",
+  [shop.gsub("User", "Integer"), rbs.gsub("User", "Integer")] => "expected a CamelCase record name",
+  [shop, rbs.sub("(User)", "(::User)")] => "unsupported RBS type",
+  [shop, rbs.sub("attr_reader age", "attr_reader self.age")] => "in order",
+  [shop, rbs.sub("class User < Data", "class User < Data[Integer]")] => "expected class User < Data",
+  [shop.gsub("User", "Lydite"), rbs.gsub("User", "Lydite")] => "expected a CamelCase record name",
+  [shop.gsub("User", "ENTRYPOINTS"), rbs.gsub("User", "ENTRYPOINTS")] => "expected a CamelCase record name",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, :members)"), rbs.sub("age:", "members:")] => "expected a symbol field",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, :end)"), rbs.sub("age:", "end:")] => "expected a symbol field",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, :with)"), rbs.sub("age:", "with:")] => "expected a symbol field",
+  [shop.sub("  User =", "  Data = 1\n  User ="), rbs] => "expected integer constant",
+  [shop, "use Other::User\n#{rbs}"] => "directives",
+  [shop, rbs.sub("attr_reader age", "private attr_reader age")] => "in order",
+  [shop.sub("u.age", "(u).zip"), rbs] => "unsupported record operation zip",
+  [shop.sub("u.age", "u.age == u"), rbs] => "expected Int, got Rules.User",
+  [shop.sub("u.age", "u == u").sub("-> Integer", "-> bool"), rbs.sub("-> Integer", "-> bool")] => "unsupported record operation ==",
+  [shop.sub("def self.age_of(u)", "def self.age_of(u, v)"), rbs] => "expected 1 required positional parameters",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, :name)"), rbs] => "duplicate field",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, \"age\")"), rbs] => "expected a symbol field",
+  [shop.sub("Data.define(:name, :age)", "Data.define"), rbs] => "expected Data.define",
+  [shop.sub("Data.define(:name, :age)", "Data.define(:name, :age) { }"), rbs] => "no block",
+  [shop.sub("Data.define(:name, :age)", "Struct.new(:name, :age)"), rbs] => "expected integer constant",
+  [shop.gsub("User", "List"), rbs.gsub("User", "List")] => "expected a CamelCase record name",
+  ["User = Data.define(:name)\ndef age_of(u); 1; end", nil] => "expected a method definition",
+  ["class Object\n  class User < Data\n    attr_reader name: String\n  end\nend", nil] => "expected a method definition"
+}.each do |(code, signatures), message|
+  Calcite.from_source(code, rbs: signatures).definitions
+  raise "accepted #{code} with #{signatures}"
+rescue Calcite::Error => e
+  raise "#{e.message} lacks #{message}" unless e.message.include?(message)
+end
+
+# Not compared yet: Before.User and Rules.User would be different Lean types.
+begin
+  Calcite.from_source(shop, rbs: rbs).compare(Calcite::Front.load(shop, rbs: rbs))
+  raise "compared records"
+rescue Calcite::Error => e
+  raise e.message unless e.message.include?("comparing records")
+end
+# Not an error: a field may share a name with a built-in operation.
+shadow = shop.sub("Data.define(:name, :age)", "Data.define(:name, :age, :zip, :split)").sub("u.age", "u.zip + u.split")
+shadow_rbs = rbs.sub("    attr_reader age: Integer\n", "    attr_reader age: Integer\n    attr_reader zip: Integer\n    attr_reader split: Integer\n")
+projected = <<~RUBY
+  module Shop
+    User = Data.define(:name, :zip, :split)
+    def self.same(u); u; end
+    def self.pick(u); (u).zip + same(u).split; end
+  end
+RUBY
+projected_rbs = <<~RBS
+  module Shop
+    class User < Data
+      attr_reader name: String
+      attr_reader zip: Integer
+      attr_reader split: Integer
+    end
+    def self.same: (User) -> User
+    def self.pick: (User) -> Integer
+  end
+RBS
+text = Calcite.from_source(projected, rbs: projected_rbs).definitions
+raise text unless text.include?("«same» v_u).«split»")
+conditional = projected.sub("(u).zip + same(u).split", "(u.zip > 1 ? u : same(u)).zip + (case u.zip\n    when 1 then u\n    else u\n    end).split").sub("def self.same(u); u; end", "def self.same(u); u; end")
+text = Calcite.from_source(conditional, rbs: projected_rbs.sub("-> Integer", "-> Integer")).definitions
+raise text unless text.include?(".«zip»") && text.include?(".«split»")
+raise "field zip" unless Calcite.from_source(shadow, rbs: shadow_rbs).definitions.include?("(v_u.«zip»)")
+# Not a prefix: the declarations may come in either order.
+reversed = "module Shop\n  def self.age_of: (User) -> Integer\n#{rbs.sub(/\Amodule Shop\n/, "").sub(/  def self.*\n/, "")}"
+raise "declaration order" unless Calcite.from_source(shop, rbs: reversed).definitions.include?("structure User")
+puts "Record inputs checked"

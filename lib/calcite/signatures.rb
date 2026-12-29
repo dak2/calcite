@@ -10,8 +10,11 @@ class Calcite
         unless decl["kind"] == kind && decl["name"] == owner && !decl["generic"]
           raise Error, "#{decl["loc"]}: expected RBS declarations for #{owner}"
         end
-        decl["members"].each { |member| add_signature(member) }
       end
+      # Not in one pass: a signature may name a record declared after it.
+      records, methods = decls.flat_map { |decl| decl["members"] }.partition { |member| member["record"] }
+      records.each { |member| add_record(member) }
+      methods.each { |member| add_signature(member) }
     end
 
     def add_signature(member)
@@ -30,7 +33,12 @@ class Calcite
 
     def lean_type(type, loc)
       # Not the raw name: RBS prints a tuple as `[ Integer, Integer ]`.
-      TYPES.fetch(type.gsub("[ ", "[").gsub(" ]", "]")) { raise Error, "#{loc}: unsupported RBS type #{type}" }
+      text = type.gsub("[ ", "[").gsub(" ]", "]")
+      TYPES.fetch(text) do
+        name = record_name(text)
+        raise Error, "#{loc}: unsupported RBS type #{type}" unless name && @records.key?(record_type(name))
+        record_type(name)
+      end
     end
   end
 end

@@ -4,12 +4,14 @@ require_relative "calcite/inference"
 require_relative "calcite/comparison"
 require_relative "calcite/signatures"
 require_relative "calcite/appends"
+require_relative "calcite/records"
 
 class Calcite
   include Types
   include Inference
   include Signatures
   include Appends
+  include Records
 
   class Error < StandardError; end
   # Not decreasing_tactic: it cannot read Bool guards such as `decide (n <= 0)`.
@@ -26,6 +28,8 @@ class Calcite
     @comments = input.comments.to_h { |line, text| [line, text] }
     @pending = {}
     @constants = {}
+    @record_decls = {}
+    @records = {}
     methods = method_nodes(input.tree.body)
     methods.each do |node|
       fail_at(node, "expected a method definition") unless node.is_a?(Ast::DefNode)
@@ -42,6 +46,7 @@ class Calcite
     end
     @annotations = @pending.transform_values { |node| annotations(node) }
     read_rbs(input.rbs) if input.rbs
+    check_records
     @signatures = {}
     solve_types
     @pending.keys.each { |name| compile_method(name) }
@@ -65,7 +70,7 @@ class Calcite
       measure = f.termination && "\ntermination_by #{f.termination}\ndecreasing_by #{DECREASING}"
       "#{quiet}def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}#{measure}"
     end
-    "namespace #{namespace}\n\n#{defs.join("\n\n")}\n\nend #{namespace}\n"
+    "namespace #{namespace}\n\n#{(@records.values.map { |r| record_structure(r) } + defs).join("\n\n")}\n\nend #{namespace}\n"
   end
 
   def exports
@@ -83,8 +88,11 @@ class Calcite
 
     @module_name = mod.name
     constants, methods = mod.body.body.partition { |n| n.is_a?(Ast::ConstantWriteNode) }
+    # Not a record when Data is reassigned: Ruby would call something else.
+    data_replaced = constants.any? { |node| node.name == :Data }
     constants.each do |node|
-      fail_at(node, "duplicate constant") if @constants.key?(node.name)
+      fail_at(node, "duplicate constant") if @constants.key?(node.name) || @record_decls.key?(node.name.to_s)
+      next read_record_decl(node) if !data_replaced && record_definition?(node.value)
       fail_at(node, "expected integer constant") unless node.value.is_a?(Ast::IntegerNode)
       @constants[node.name] = expression(node.value, {})
     end
@@ -668,6 +676,8 @@ class Calcite
     return expect(item, env, BOOL) unless type
     # Not ==: Ruby ignores Hash order, lists do not.
     fail_at(item, "unsupported Hash operation ==") if type == TABLE
+    # Not ==: a record has no equality yet.
+    fail_at(item, "unsupported record operation ==") if @records.key?(type)
     return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Ast::RangeNode)
 
     equal_types(item, type, INT)
@@ -1378,6 +1388,9 @@ class Calcite
   def call(n, env)
     args = n.arguments&.arguments || []
     fail_at(n, "unsupported safe navigation") if n.safe_navigation?
+    # Not after the built-in checks: a field may be named zip or split.
+    receiver_record = record_receiver(n.receiver, env)
+    return record_field(n, expression(n.receiver, env).first, receiver_record, args) if receiver_record
     if n.block && FOLDS.include?(n.name)
       fail_at(n, "expected one initial value and a block") unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.one?
       return array_fold(n, args.first, env)
@@ -1414,6 +1427,8 @@ class Calcite
     split_separator(n, args) if n.name == :split
     nil_test = n.name == :nil? && n.receiver.is_a?(Ast::LocalVariableReadNode)
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
+    record = type.is_a?(String) ? @records[type] : nil
+    return record_field(n, left, record, args) if record
     # Not infer_operation: its rows know only integer pairs, so a name and a number would fail beside an unannotated helper.
     return infer_operation(n, type, args, env) if @constraints && !named_pair_type?(type)
     return pair_element(n, left, args, type) if pair_parts(type) && n.name == :[]

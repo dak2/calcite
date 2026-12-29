@@ -1,0 +1,106 @@
+class Calcite
+  # Not a Struct: the RBS file must type each field.
+  module Records
+    Record = Data.define(:name, :fields)
+    # Not allowed as record names: a structure of this name would capture the type or module Calcite writes unqualified.
+    # Not allowed as names: ENTRYPOINTS and Lydite are constants Lydite generates itself.
+    RESERVED = %w[Array Before Bool Char Data Decidable ENTRYPOINTS Except Fin Float Hash Id Int Integer List Lydite Max Min Nat Option
+                  Prod Prop Rules Sort Std String Type Unit].freeze
+    # Not allowed as fields: Lean generates `mk` and `rec`, CRuby rejects `initialize`, and Lydite refuses Ruby keywords and the
+    # Data methods a reader would replace (it checks the same lists).
+    FIELD_RESERVED = %w[mk rec alias and begin break case class def do else elsif end ensure false for if in module next nil not or
+                        redo rescue retry return self super then true undef unless until when while yield
+                        clone deconstruct deconstruct_keys display dup freeze hash initialize inspect instance_variables itself
+                        members method object_id public_send send tap to_h to_s with].freeze
+    FIELD_TYPES = [INT, BOOL, STRING].freeze
+
+    private
+
+    def record_definition?(node)
+      node.is_a?(Ast::CallNode) && node.name == :define && node.receiver.is_a?(Ast::ConstantReadNode) && node.receiver.name == :Data
+    end
+
+    def read_record_decl(node)
+      name = node.name.to_s
+      fail_at(node, "expected a CamelCase record name") unless name.match?(/\A[A-Z][A-Za-z0-9]*\z/) && !RESERVED.include?(name)
+      fail_at(node, "duplicate constant") if @record_decls.key?(name)
+      call = node.value
+      args = call.arguments&.arguments || []
+      fail_at(call, "expected Data.define with symbol fields and no block") if args.empty? || call.block
+      fields = args.map do |arg|
+        fail_at(arg, "expected a symbol field") unless arg.type == "symbol_node" && arg.unescaped.match?(/\A[a-z][a-z0-9]*(?:_[a-z0-9]+)*\z/) && !FIELD_RESERVED.include?(arg.unescaped)
+        arg.unescaped
+      end
+      fail_at(call, "duplicate field") unless fields.uniq.size == fields.size
+      @record_decls[name] = fields
+    end
+
+    def add_record(member)
+      loc = member["loc"]
+      name = member["name"]
+      fields = @record_decls[name]
+      raise Error, "#{loc}: unknown record #{name}" unless fields
+      raise Error, "#{loc}: duplicate record #{name}" if @records.key?(record_type(name))
+      raise Error, "#{loc}: expected class #{name} < Data" unless member["super"] == "Data" && !member["generic"]
+      attrs = member["attrs"]
+      unless member["other"].zero? && attrs.map(&:first) == fields
+        raise Error, "#{loc}: expected only attr_reader #{fields.join(", ")}, in order"
+      end
+      typed = {}
+      attrs.each do |field, type, type_loc|
+        lean = TYPES[type]
+        raise Error, "#{type_loc}: unsupported record field type #{type}" unless FIELD_TYPES.include?(lean)
+        typed[field] = lean
+      end
+      @records[record_type(name)] = Record.new(name, typed)
+    end
+
+    def check_records
+      @record_decls.each_key do |name|
+        raise Error, "record #{name} needs `class #{name} < Data` in the RBS file" unless @records.key?(record_type(name))
+      end
+    end
+
+    def record_type(name) = "#{namespace}.#{name}"
+
+    # Not a prefix strip: `::User` is another top-level class, so only these three spellings name the record.
+    def record_name(type)
+      @record_decls.each_key do |name|
+        return name if [name, "#{@module_name}::#{name}", "::#{@module_name}::#{name}"].include?(type)
+      end
+      nil
+    end
+
+    # Not the type of the built receiver: the checks for built-in calls run before it is built, so this reads the receiver's form.
+    def record_receiver(node, env)
+      case node
+      when Ast::LocalVariableReadNode
+        type = env[node.name]
+        type.is_a?(String) ? @records[type] : nil
+      when Ast::ParenthesesNode
+        node.body.is_a?(Ast::StatementsNode) && node.body.body.size == 1 ? record_receiver(node.body.body.first, env) : nil
+      when Ast::IfNode, Ast::UnlessNode
+        last = node.statements&.body&.last
+        last ? record_receiver(last, env) : nil
+      when Ast::CaseNode
+        last = node.else_clause&.statements&.body&.last
+        last ? record_receiver(last, env) : nil
+      when Ast::CallNode
+        return nil unless !node.receiver || (@module_name && node.receiver.is_a?(Ast::SelfNode))
+        result = @annotations[node.name]&.last
+        result.is_a?(String) ? @records[result] : nil
+      end
+    end
+
+    def record_field(n, left, record, args)
+      field = n.name.to_s
+      fail_at(n, "unsupported record operation #{n.name}") unless args.empty? && !n.block && record.fields.key?(field)
+      ["(#{left}.«#{field}»)", record.fields[field]]
+    end
+
+    def record_structure(record)
+      lines = record.fields.map { |field, type| "  «#{field}» : #{type}" }
+      "structure #{record.name} where\n#{lines.join("\n")}"
+    end
+  end
+end

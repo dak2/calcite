@@ -54,7 +54,8 @@ class Calcite
 
     def self.signatures(source)
       require "rbs"
-      _, _, declarations = RBS::Parser.parse_signature(source)
+      _, directives, declarations = RBS::Parser.parse_signature(source)
+      return { "error" => "RBS `use` directives are unsupported" } unless directives.empty?
       declarations.map { |decl| declaration(decl) }
     rescue LoadError
       { "error" => "install the rbs gem to use --rbs" }
@@ -78,6 +79,7 @@ class Calcite
     end
 
     def self.member(member)
+      return record(member) if member.is_a?(RBS::AST::Declarations::Class)
       return { "loc" => member.location.to_s, "method" => false } unless member.is_a?(RBS::AST::Members::MethodDefinition)
       record = { "loc" => member.location.to_s, "method" => true, "kind" => member.kind.to_s,
                  "name" => member.name.to_s, "overloads" => member.overloads.size, "overloading" => member.overloading? }
@@ -92,6 +94,14 @@ class Calcite
         record["ret"] = [fn.return_type.to_s, fn.return_type.location.to_s]
       end
       record
+    end
+
+    def self.record(decl)
+      # Not every reader: `attr_reader self.age` is a class method.
+      attrs = decl.members.grep(RBS::AST::Members::AttrReader).select { |a| a.kind == :instance && [nil, :public].include?(a.visibility) }
+      { "record" => true, "loc" => decl.location.to_s, "name" => decl.name.to_s, "generic" => !decl.type_params.empty?,
+        "super" => decl.super_class && decl.super_class.args.empty? ? decl.super_class.name.to_s : "", "other" => decl.members.size - attrs.size,
+        "attrs" => attrs.map { |a| [a.name.to_s, a.type.to_s, a.type.location.to_s] } }
     end
 
     def self.load(source, rbs: nil) = Ast.decode_input(JSON.parse(JSON.generate(input(source, rbs), max_nesting: false), max_nesting: false))

@@ -1,0 +1,12 @@
+module Shop
+  class User < Data
+    attr_reader name: String
+    attr_reader age: Integer
+    attr_reader member: bool
+  end
+
+  def self.adult?: (User) -> bool
+  def self.discount: (User, Integer) -> Integer
+  def self.label: (User) -> String
+  def self.same_user: (User) -> User
+end
