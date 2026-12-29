@@ -4,6 +4,7 @@ require_relative "../lib/calcite"
 require_relative "../lib/calcite/front"
 require_relative "invalid_inputs"
 require_relative "signatures"
+require_relative "records"
 
 Dir.chdir(File.expand_path("..", __dir__))
 def check(value, message)
@@ -882,6 +883,28 @@ Dir.mktmpdir do |dir|
       puts "#{name}: #{rows.size} matched"
     end
   end
+  # Not in the loop above: the original and the compiled module each define their own User class.
+  shop = "#{dir}/records"
+  check(system(cli, "--roundtrip", "--rbs", "examples/records.rbs", "--proofs", "examples/proofs/records.lean",
+               "examples/records.rb", shop), "records")
+  original = Module.new
+  original.module_eval(File.read("examples/records.rb"), "examples/records.rb")
+  old = original.const_get(:Shop)
+  Object.send(:remove_const, :Rules) if defined?(Rules)
+  load "#{shop}/out/rules.rb"
+  names = ["", "Ann", "é"]
+  count = 0
+  names.product([-1, 0, 17, 18, 2**70], [true, false], [-5, 0, 999, 1000]).each do |name, age, member, price|
+    before = old::User.new(name: name, age: age, member: member)
+    after = Rules::User.new(name: name, age: age, member: member)
+    { adult?: [], discount: [price], label: [] }.each do |method, rest|
+      check(old.public_send(method, before, *rest).eql?(Rules.public_send(method, after, *rest)), "#{method} #{before.inspect}")
+      count += 1
+    end
+    check(Rules.same_user(after) == after, "same_user #{after.inspect}")
+  end
+  check(Rules::User.members == old::User.members, "record fields")
+  puts "records: #{count} matched"
 end
 
 require_relative "comparison"

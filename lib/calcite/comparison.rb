@@ -6,6 +6,8 @@ class Calcite
 
   def compare(baseline)
     before = Baseline.new(baseline)
+    # Not yet: Before.User and Rules.User are different Lean types.
+    raise Error, "comparing records is unsupported" unless @records.empty? && before.records.empty?
     raise Error, "module names differ" unless @module_name == before.module_name
     added = @functions.keys - before.functions.keys
     removed = before.functions.keys - @functions.keys
@@ -32,5 +34,5 @@ class Calcite
 
   protected
 
-  attr_reader :functions, :module_name
+  attr_reader :functions, :module_name, :records
 end
