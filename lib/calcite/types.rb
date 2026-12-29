@@ -27,7 +27,9 @@ class Calcite
   STRING_PAIR = "#{STRING} × #{STRING}".freeze
   STRING_PAIRS = "List (#{STRING_PAIR})".freeze
   STRING_PAIR_OPTION = "Option (#{STRING_PAIR})".freeze
-  TYPES = { "Integer" => INT, "bool" => BOOL, "String" => STRING, "Array[Integer]" => INTS,
+  # Not in DOMAIN: inference never guesses a Hash. Only a signature says so, and it is only read, so Lean's iteration order never shows.
+  HASH = "Std.HashMap #{INT} #{INT}".freeze
+  TYPES = { "Integer" => INT, "Hash[Integer, Integer]" => HASH, "bool" => BOOL, "String" => STRING, "Array[Integer]" => INTS,
             "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
             "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS,
             "[String, Integer]" => STRING_INT_PAIR, "Array[[String, Integer]]" => STRING_INT_PAIRS,

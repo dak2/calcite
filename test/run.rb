@@ -5,6 +5,7 @@ require_relative "../lib/calcite/front"
 require_relative "invalid_inputs"
 require_relative "signatures"
 require_relative "records"
+require_relative "hashes"
 
 Dir.chdir(File.expand_path("..", __dir__))
 def check(value, message)
@@ -732,7 +733,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables pairs].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables pairs hashes].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -871,6 +872,11 @@ Dir.mktmpdir do |dir|
                 surcharge: keys.product(ints), signed: keys.product, none_found: keys.product,
                 banded: keys.product(ints), margin: keys.product(ints),
                 tiered_total: (-1..8).to_a.product }
+            when "hashes"
+              rates = [{}, { 1 => 100 }, { 1 => 50, 2 => 200, -1 => 7 }, { 2**100 => 3, 0 => -4 }]
+              keys = [-1, 0, 1, 2, 3, 2**100]
+              { rate_for: rates.product(keys), priced: rates.product(keys, ints), table_size: rates.product,
+                no_rates?: rates.product, local_rate: rates.product(keys) }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end

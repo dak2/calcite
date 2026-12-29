@@ -70,7 +70,8 @@ class Calcite
       measure = f.termination && "\ntermination_by #{f.termination}\ndecreasing_by #{DECREASING}"
       "#{quiet}def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}#{measure}"
     end
-    "namespace #{namespace}\n\n#{(@records.values.map { |r| record_structure(r) } + defs).join("\n\n")}\n\nend #{namespace}\n"
+    imports = @functions.values.any? { |f| f.env.value?(HASH) } ? "import Std.Data.HashMap\n\n" : ""
+    "#{imports}namespace #{namespace}\n\n#{(@records.values.map { |r| record_structure(r) } + defs).join("\n\n")}\n\nend #{namespace}\n"
   end
 
   def exports
@@ -168,13 +169,14 @@ class Calcite
     if calls.empty?
       code, actual = sequence(n.body.body, env)
       fail_at(n, "expected a typed result, not nil") if actual == NIL && !result
-      fail_at(n, "a Hash cannot be returned") if actual == TABLE
+      fail_at(n, "a Hash cannot be returned") if [TABLE, HASH].include?(actual)
       fail_at(n, "a partition cannot be returned") if actual == PARTITION
       result ||= actual
       code = coerce(n, [code, actual], result)
     else
       code, result = recursive_body(n, env, result)
     end
+    fail_at(n, "a Hash cannot be returned") if result == HASH
     @current, @self_function, @facts, @result_want, @loop_held = previous
     measure = termination(n, env, calls) if !calls.empty? && !@constraints
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
@@ -675,7 +677,7 @@ class Calcite
   def case_test(item, env, type)
     return expect(item, env, BOOL) unless type
     # Not ==: Ruby ignores Hash order, lists do not.
-    fail_at(item, "unsupported Hash operation ==") if type == TABLE
+    fail_at(item, "unsupported Hash operation ==") if [TABLE, HASH].include?(type)
     # Not ==: a record has no equality yet.
     fail_at(item, "unsupported record operation ==") if @records.key?(type)
     return "(caseValue == #{expect(item, env, type)})" unless item.is_a?(Ast::RangeNode)
@@ -1187,6 +1189,23 @@ class Calcite
 
   def table_local?(node, env) = node.is_a?(Ast::LocalVariableReadNode) && Array(env[node.name]) == [TABLE]
 
+  # Not []: a Ruby Hash with a default returns it, but Lydite copies only the entries, so Lean would see nil.
+  # Not iteration or ==: Lean's order differs from Ruby's.
+  def hash_read(n, left, args, env)
+    fail_at(n, "unsupported Hash operation #{n.name}") if n.block
+    case n.name
+    when :fetch
+      return ["(#{left}.getD #{expect(args[0], env, INT)} #{expect(args[1], env, INT)})", INT] if args.size == 2
+    when :key?, :has_key?, :include?, :member?
+      return ["(#{left}.contains #{expect(args.first, env, INT)})", BOOL] if args.size == 1
+    when :size, :length
+      return ["(Int.ofNat #{left}.size)", INT] if args.empty?
+    when :empty?
+      return ["(#{left}.isEmpty)", BOOL] if args.empty?
+    end
+    fail_at(n, "unsupported Hash operation #{n.name}")
+  end
+
   def hash_lookup(n, args, env)
     table = n.receiver.is_a?(Ast::HashNode) ? hash_table(n.receiver, env) : local(n.receiver.name)
     case n.name
@@ -1430,6 +1449,7 @@ class Calcite
     left, type = nil_test ? read_local(n.receiver, env, narrow: false) : expression(n.receiver, env)
     record = type.is_a?(String) ? @records[type] : nil
     return record_field(n, left, record, args, env) if record
+    return hash_read(n, left, args, env) if type == HASH
     # Not infer_operation: its rows know only integer pairs, so a name and a number would fail beside an unannotated helper.
     return infer_operation(n, type, args, env) if @constraints && !named_pair_type?(type)
     return pair_element(n, left, args, type) if pair_parts(type) && n.name == :[]
