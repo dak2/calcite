@@ -551,6 +551,16 @@ begin
 rescue Calcite::Error => e
   check(e.message.include?("a guard has shown to be within the list"), e.message)
 end
+# Not a fact kept across the loop: `xs` is reassigned in the body, so the guard before the loop cannot cover a later pass.
+begin
+  Calcite.from_source("#: (Array[Integer]) -> Integer\ndef f(xs)\n  return 0 if xs.empty?\n  i = 0\n  s = 0\n  while i < 2\n    s += xs[0]\n    xs = []\n    i += 1\n  end\n  s\nend")
+  raise "accepted"
+rescue Calcite::Error => e
+  check(e.message.include?("a guard has shown to be within the list"), e.message)
+end
+# Not every fact dropped by an assignment: only facts naming the assigned local go, so an unrelated guard from before the loop and one from its test still cover the reads.
+survivors = Calcite.from_source("#: (Array[Integer], Array[Integer], Integer) -> Integer\ndef f(ys, ws, j)\n  return 0 if ys.empty?\n  i = 0\n  s = 0\n  while i < 3 && j >= 0 && j < ws.size\n    i += 1\n    s += ys[0] + ws[j]\n  end\n  s\nend").definitions
+check(survivors.include?("List.getD v_ys ((0 : Int)).toNat 0") && survivors.include?("List.getD v_ws (v_j).toNat 0"), survivors)
 # Not kept past what changed it: each loop body below stops proving its read in bounds, whatever fact or order came before.
 head = "#: (Array[Integer], Array[Integer], Integer, Integer, Integer) -> Integer\ndef f(ws, other, i, j, n)\n  x = 0\n"
 [

@@ -377,7 +377,8 @@ class Calcite
         @facts = base
         @loop_held = base_held
       end
-      dead = by_local.delete(s.name).to_a.reject { |fact| base.include?(fact) }
+      # Not a base filter: forgetting(assigned) already removed every base fact about an assigned local.
+      dead = by_local.delete(s.name).to_a
       current.subtract(dead)
       held.subtract(dead)
       value = coerce(s, [value, type], env[s.name])
