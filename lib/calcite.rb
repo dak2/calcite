@@ -70,7 +70,7 @@ class Calcite
       measure = f.termination && "\ntermination_by #{f.termination}\ndecreasing_by #{DECREASING}"
       "#{quiet}def «#{f.name}» #{binders(f)} : #{f.type} :=\n  #{f.body}#{measure}"
     end
-    imports = @functions.values.any? { |f| f.env.value?(HASH) } ? "import Std.Data.HashMap\n\n" : ""
+    imports = ordered.any? { |f, _| f.env.value?(HASH) || f.type == HASH } ? "import Std.Data.HashMap\n\n" : ""
     "#{imports}namespace #{namespace}\n\n#{(@records.values.map { |r| record_structure(r) } + defs).join("\n\n")}\n\nend #{namespace}\n"
   end
 
@@ -169,14 +169,15 @@ class Calcite
     if calls.empty?
       code, actual = sequence(n.body.body, env)
       fail_at(n, "expected a typed result, not nil") if actual == NIL && !result
-      fail_at(n, "a Hash cannot be returned") if [TABLE, HASH].include?(actual)
+      if [TABLE, HASH].include?(actual) && result != HASH
+        fail_at(n, result ? "expected #{result}, got a Hash" : "a returned Hash needs `Hash[Integer, Integer]` in the RBS file")
+      end
       fail_at(n, "a partition cannot be returned") if actual == PARTITION
       result ||= actual
       code = coerce(n, [code, actual], result)
     else
       code, result = recursive_body(n, env, result)
     end
-    fail_at(n, "a Hash cannot be returned") if result == HASH
     @current, @self_function, @facts, @result_want, @loop_held = previous
     measure = termination(n, env, calls) if !calls.empty? && !@constraints
     @functions[n.name] = Function.new(n.name, env, result, code, measure)
@@ -534,6 +535,8 @@ class Calcite
       want = pair ? option_of(pair) : OPTION
       return [coerce(n, a, want), coerce(n, b, want), want]
     end
+    # Not a table: beside a Hash value, a literal must become the same Std.HashMap.
+    return [coerce(n, a, HASH), coerce(n, b, HASH), HASH] if types.include?(HASH) && types.include?(TABLE)
     equal_types(n, a.last, b.last)
     [a.first, b.first, a.last]
   end
@@ -552,6 +555,8 @@ class Calcite
         return "(some #{code})"
       end
     end
+    # Not a plain list: the Hash must be a Std.HashMap, and the literal's keys are already distinct.
+    return "(Std.HashMap.ofList #{code})" if type == TABLE && want == HASH
     equal_types(n, want, type)
     code
   end

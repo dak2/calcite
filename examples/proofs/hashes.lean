@@ -17,3 +17,12 @@ theorem priced_miss (h : Std.HashMap Int Int) (k b : Int) (hk : h.contains k = f
 
 theorem empty_has_no_rates : no_rates? (∅ : Std.HashMap Int Int) = true := by
   simp [no_rates?]
+
+theorem same_rates_id (h : Std.HashMap Int Int) : same_rates h = h := rfl
+
+theorem rate_of_known : rate_of 2 = 80 := by
+  simp [rate_of, rates_for, base_rates, Std.HashMap.ofList_eq_insertMany_empty, Std.HashMap.insertMany_cons,
+    Std.HashMap.insertMany_nil]
+
+theorem fixed_rate_unknown : fixed_rate 2 = 0 := by
+  simp [fixed_rate, rate_for, Std.HashMap.ofList_eq_insertMany_empty, Std.HashMap.insertMany_cons, Std.HashMap.insertMany_nil, Std.HashMap.getD_insert]
