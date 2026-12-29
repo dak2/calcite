@@ -327,8 +327,10 @@ class Calcite
     fail_at(n, "expected a typed value, not nil") if type == NIL
     fail_at(n, "expected `a, b = xs.partition { ... }`") if type == PARTITION
     if n.fields["appended"]
-      constrain(n, [type], [[STRINGS]]) if @constraints && type.is_a?(Array)
-      fail_at(n, "expected << on a string array") unless resolved(type) == STRINGS
+      constrain(n, [type], [[STRINGS], [INTS]]) if @constraints && type.is_a?(Array)
+      # Not only a settled type: an empty array stays open until a later use picks its element.
+      known = resolved(type)
+      fail_at(n, "expected << on an integer or string array") unless [STRINGS, INTS].include?(known) || (known.is_a?(Array) && known.all? { |t| [STRINGS, INTS].include?(t) })
     end
     return [value, type] unless n.is_a?(Ast::LocalVariableOperatorWriteNode)
     op = n.binary_operator

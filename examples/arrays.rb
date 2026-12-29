@@ -227,3 +227,17 @@ end
 def indexed_total(xs)
   xs.each_with_index.map { |x, i| x + i }.sum
 end
+
+#: (Array[Integer], Integer) -> Array[Integer]
+def with_item(xs, x)
+  all = xs + []
+  all << x
+  all
+end
+
+#: (Integer) -> Array[Integer]
+def countdown_list(n)
+  out = []
+  n.times { |i| out << n - i }
+  out
+end

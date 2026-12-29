@@ -82,6 +82,18 @@ empty_plus = Calcite.from_source("#: (String) -> Array[String]\ndef f(x)\n  r = 
 check(empty_plus.include?("(v_r ++ ([v_x] : List String))"), empty_plus)
 fresh_copy = Calcite.from_source("#: (Array[String], String) -> Array[String]\ndef f(a, x)\n  r = a.first(1)\n  r << x\n  r\nend\n").definitions
 check(fresh_copy.include?("(v_r ++ ([v_x] : List String))"), fresh_copy)
+int_forms = ["r << x", "r += [x]", "r = r + [x]"].map do |stmt|
+  Calcite.from_source("#: (Array[Integer], Integer) -> Array[Integer]\ndef f(a, x)\n  r = a + []\n  #{stmt}\n  r\nend\n").definitions
+end
+check(int_forms.uniq.size == 1 && int_forms.first.include?("(let v_r := (v_r ++ ([v_x] : List Int)); v_r)"), int_forms.first)
+open_ints = Calcite.from_source("def f(n)\n  r = []\n  r << n\n  r.sum\nend\n").definitions
+check(open_ints.include?("(v_r ++ ([v_n] : List Int))"), open_ints)
+begin
+  Calcite.from_source("def f(n)\n  r = [n]\n  r << true\n  r\nend\n")
+  check(false, "mixed element appended")
+rescue Calcite::Error => e
+  check(e.message.include?("expected Int, got Bool"), e.message)
+end
 open_form = Calcite.from_source("def f(n)\n  r = []\n  r << \"a\"\n  r.size + n\nend\n").definitions
 check(open_form.include?("(v_r ++ ([\"a\"] : List String))"), open_form)
 # Not a partial guard: every pair block, alias included, over either named zip needs the size guard, and compiles with it.
@@ -778,7 +790,7 @@ Dir.mktmpdir do |dir|
                 adjusted_total: lists.product(ints), scaled_sum: lists.product(ints),
                 affordable: lists.product(ints), settled: lists.product }
             when "arrays"
-              { total: lists.product, append: lists.product(ints), backwards: lists.product,
+              { with_item: lists.product(ints), countdown_list: (-3..8).to_a.product, total: lists.product, append: lists.product(ints), backwards: lists.product,
                 contains: lists.product(ints), count: lists.product, blank: lists.product,
                 excluding: lists.product(lists), excluding_zero: lists.product, extended_without: lists.product, without_extended: lists.product, minus_item: lists.product(ints),
                 shared: lists.product(lists), indexed_products: lists.product, indexed_gaps: lists.product, indexed_total: lists.product, combined: lists.product(lists), total_with: lists.product(ints), doubled_pair_list: ints.product, lowest_edge: lists.product, differences: lists.product, ascending?: lists.product, rises: lists.product, dot: lists.product(lists), pairwise_sums: lists.product(lists), dominates?: lists.product(lists), gap: lists.product(lists), products: lists.product(lists), agreements: lists.product(lists), triangle: (-3..8).to_a.product, repeated_steps: (-3..8).to_a.product, square_sum: (-3..12).to_a.product, instalments: (-3..12).to_a.product((-3..12).to_a), even_steps: (-3..12).to_a.product, total_between: (-3..12).to_a.product((-3..12).to_a), below: (-3..12).to_a.product, even_count: (-3..12).to_a.product((-3..12).to_a), mirrored: lists.product, doubled_items: lists.product, products_with_all: lists.product, zipped_count: lists.product(lists), spread: lists.product, kept_total: lists.product, split_counts: lists.product(ints), weighted: lists.product, numbered_total: lists.product,
