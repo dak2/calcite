@@ -970,11 +970,14 @@ class Calcite
       scope = env.merge(first => left, names.last.name => right)
       bind = "let #{local(first)} : #{left} := pair.1; let #{local(names.last.name)} : #{right} := pair.2; "
     end
-    body = forgetting(names.map(&:name)) { expect(n.block.body.body.first, scope, expected) }
+    extreme = %i[min_by max_by].include?(n.name)
+    # Not Int only for a key: String order is Lean's lexicographic one, which equals Ruby's byte order on UTF-8.
+    key = extreme ? extreme_key(n.block.body.body.first, scope, bind_names: names.map(&:name)) : nil
+    body = key ? key[0] : forgetting(names.map(&:name)) { expect(n.block.body.body.first, scope, expected) }
     param = names.one? ? local(first) : "pair"
     # Not List.partition: reject is filter with the predicate negated.
     body = "(!#{body})" if n.name == :reject
-    return extreme_pairs(n, list, "(fun (#{param} : #{pair}) => #{bind}#{body})", pair) if %i[min_by max_by].include?(n.name)
+    return extreme_pairs(n, list, "(fun (#{param} : #{pair}) => #{bind}#{body})", pair, key[1]) if extreme
     term = "(#{list}.#{op} (fun (#{param} : #{pair}) => #{bind}#{body}))"
     term = "(!#{term})" if n.name == :none?
     term = "(Int.ofNat (List.length #{term}))" if n.name == :count
@@ -1262,17 +1265,25 @@ class Calcite
   end
 
   # Not a key recomputed for the best so far: the fold carries it, so each element's key is computed once.
-  def extreme_fold(n, list, element, key)
+  def extreme_fold(n, list, element, key, key_type = INT)
     cmp = n.name == :min_by ? "<" : ">"
-    step = "(fun (m_best : (#{element}) × Int) (m_item : #{element}) => let m_next := m_key m_item; if (decide (m_next #{cmp} m_best.2)) then (m_item, m_next) else m_best)"
+    step = "(fun (m_best : (#{element}) × #{key_type}) (m_item : #{element}) => let m_next := m_key m_item; if (decide (m_next #{cmp} m_best.2)) then (m_item, m_next) else m_best)"
     option = element == INT ? "Option Int" : option_of(element)
     none = "(none : #{option})"
     ["(let m_key := #{key}; match #{list} with | [] => #{none} | m_head :: m_rest => some (List.foldl #{step} (m_head, m_key m_head) m_rest).1)", option]
   end
 
   # Not <= or >=: a tie keeps the earlier pair, as Ruby does.
-  def extreme_pairs(n, list, key, pair)
-    extreme_fold(n, list, pair, key)
+  def extreme_pairs(n, list, key, pair, key_type)
+    extreme_fold(n, list, pair, key, key_type)
+  end
+
+  # A min_by/max_by key is an Int or a String; the type decides the comparison.
+  def extreme_key(item, scope, bind_names:)
+    code, type = forgetting(bind_names) { expression(item, scope, want: INT) }
+    return [code, STRING] if resolved(type) == STRING
+
+    [coerce(item, [code, type], INT), INT]
   end
 
   # Not List.diff or Array.inter: element order and duplicates must match Ruby (first occurrences, left order).

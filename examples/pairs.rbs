@@ -53,6 +53,8 @@ class Object
   def eldest_name: (Array[[String, Integer]]) -> String
   def adults: (Array[[String, Integer]]) -> Array[[String, Integer]]
   def kept_entry: ([String, Integer], Integer) -> [String, Integer]
+  def first_alphabetical: (Array[String], Array[Integer]) -> [String, Integer]?
+  def last_alphabetical: (Array[String], Array[Integer]) -> [String, Integer]?
   def youngest_entry: (Array[String], Array[Integer]) -> [String, Integer]?
   def first_minor: (Array[String], Array[Integer]) -> [String, Integer]?
   def non_adults: (Array[String], Array[Integer]) -> Array[[String, Integer]]

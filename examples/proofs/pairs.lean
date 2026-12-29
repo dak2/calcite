@@ -92,3 +92,8 @@ theorem shortest_pair_example : shortest_pair ["ab", "c", "d"] ["x", "yz", "w"] 
 theorem first_other_example : first_other [("a", "b")] = "b" := by decide
 
 theorem longest_pair_example : longest_pair ["ab", "c", "de"] ["x", "yz", "w"] = some ("ab", "x") := by decide
+
+theorem first_alphabetical_example : first_alphabetical ["bob", "amy", "cy"] [1, 2, 3] = some ("amy", 2) := by decide
+theorem last_alphabetical_example : last_alphabetical ["bob", "amy", "cy"] [1, 2, 3] = some ("cy", 3) := by decide
+theorem alphabetical_tie_keeps_first : first_alphabetical ["a", "a"] [1, 2] = some ("a", 1) := by decide
+theorem alphabetical_empty : first_alphabetical [] [] = none := by decide
