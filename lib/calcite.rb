@@ -1388,6 +1388,7 @@ class Calcite
   def call(n, env)
     args = n.arguments&.arguments || []
     fail_at(n, "unsupported safe navigation") if n.safe_navigation?
+    return record_new(n, args, env) if n.name == :new && n.receiver.is_a?(Ast::ConstantReadNode) && @record_decls.key?(n.receiver.name.to_s)
     # Not after the built-in checks: a field may be named zip or split.
     receiver_record = record_receiver(n.receiver, env)
     return record_field(n, expression(n.receiver, env).first, receiver_record, args) if receiver_record

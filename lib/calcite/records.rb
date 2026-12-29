@@ -86,6 +86,7 @@ class Calcite
         last = node.else_clause&.statements&.body&.last
         last ? record_receiver(last, env) : nil
       when Ast::CallNode
+        return @records[record_type(node.receiver.name.to_s)] if node.name == :new && node.receiver.is_a?(Ast::ConstantReadNode)
         return nil unless !node.receiver || (@module_name && node.receiver.is_a?(Ast::SelfNode))
         result = @annotations[node.name]&.last
         result.is_a?(String) ? @records[result] : nil
@@ -96,6 +97,35 @@ class Calcite
       field = n.name.to_s
       fail_at(n, "unsupported record operation #{n.name}") unless args.empty? && !n.block && record.fields.key?(field)
       ["(#{left}.«#{field}»)", record.fields[field]]
+    end
+
+    # Not both forms at once: Ruby's Data accepts positional or keyword arguments, never a mix.
+    def record_new(n, args, env)
+      name = n.receiver.name.to_s
+      record = @records.fetch(record_type(name)) { fail_at(n, "record #{name} needs `class #{name} < Data` in the RBS file") }
+      fail_at(n, "unsupported block") if n.block
+      keywords = args.size == 1 && args.first.type == "keyword_hash_node"
+      fail_at(n, "expected positional or keyword arguments, not both") if !keywords && args.any? { |a| a.type == "keyword_hash_node" }
+      values = keywords ? keyword_values(args.first, record) : args
+      fail_at(n, "expected #{record.fields.size} arguments for #{name}") unless values.size == record.fields.size
+      codes = []
+      values.zip(record.fields.values) { |value, type| codes << expect(value, env, type) }
+      ["(#{record_type(name)}.mk #{codes.join(" ")})", record_type(name)]
+    end
+
+    # Not in written order: the result follows the declared field order, and every value is pure.
+    def keyword_values(hash, record)
+      given = {}
+      hash.elements.each do |pair|
+        fail_at(pair, "expected a field: value pair") unless pair.is_a?(Ast::AssocNode) && pair.key.type == "symbol_node"
+        field = pair.key.unescaped
+        fail_at(pair, "unknown field #{field}") unless record.fields.key?(field)
+        fail_at(pair, "duplicate field #{field}") if given.key?(field)
+        given[field] = pair.value
+      end
+      missing = record.fields.keys.reject { |field| given.key?(field) }
+      fail_at(hash, "missing field #{missing.first}") unless missing.empty?
+      record.fields.keys.map { |field| given[field] }
     end
 
     def record_structure(record)

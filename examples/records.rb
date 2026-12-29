@@ -16,4 +16,12 @@ module Shop
   def self.same_user(user)
     user
   end
+
+  def self.birthday(user)
+    User.new(name: user.name, age: user.age + 1, member: user.member)
+  end
+
+  def self.guest(name)
+    User.new(name, 0, false)
+  end
 end

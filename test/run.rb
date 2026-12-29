@@ -902,6 +902,8 @@ Dir.mktmpdir do |dir|
       count += 1
     end
     check(Rules.same_user(after) == after, "same_user #{after.inspect}")
+    check(old.birthday(before).to_h == Rules.birthday(after).to_h, "birthday #{before.inspect}")
+    check(old.guest(name).to_h == Rules.guest(name).to_h, "guest #{name.inspect}")
   end
   check(Rules::User.members == old::User.members, "record fields")
   puts "records: #{count} matched"
