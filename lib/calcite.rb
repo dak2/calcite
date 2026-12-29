@@ -293,11 +293,12 @@ class Calcite
     end
     fail_at(n, "expected a result after the assignment") if rest.empty?
     value, type = expression(n.value, env)
-    fail_at(n, "expected a pair value") unless [PAIR, PARTITION].include?(type)
+    # Not pair_parts alone: a partition is a pair of lists that no signature can name.
+    parts = type == PARTITION ? [INTS, INTS] : pair_parts(type)
+    fail_at(n, "expected a pair value") unless parts
     names = targets.map(&:name)
-    part = type == PARTITION ? INTS : INT
     body, result = forgetting(names) do
-      sequence(rest, env.merge(names.first => part, names.last => part), allow_return: allow_return, want: want)
+      sequence(rest, env.merge(names.first => parts.first, names.last => parts.last), allow_return: allow_return, want: want)
     end
     ["(match #{value} with | (#{names.map { |name| local(name) }.join(", ")}) => #{body})", result]
   end

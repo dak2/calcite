@@ -183,6 +183,16 @@ def entry_age(entry)
   entry[1]
 end
 
+def entry_label(entry)
+  name, age = entry
+  name + ": " + age.to_s
+end
+
+def name_pair_swap(pair)
+  a, b = pair
+  [b, a]
+end
+
 def roster(names, ages)
   names.size == ages.size ? names.zip(ages).to_a : []
 end
