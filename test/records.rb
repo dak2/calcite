@@ -43,6 +43,24 @@ raise "qualified name" unless Calcite.from_source(shop, rbs: qualified).definiti
   [shop, "use Other::User\n#{rbs}"] => "directives",
   [shop, rbs.sub("attr_reader age", "private attr_reader age")] => "in order",
   [shop.sub("u.age", "(u).zip"), rbs] => "unsupported record operation zip",
+  [shop.sub("u.age", "id(u).split"), rbs.sub("end\n", "def self.id: (User) -> User\nend\n")] => "",
+  [shop.sub("u.age", "User.new(name: \"a\")").sub("-> Integer", "-> User"), rbs.sub("-> Integer", "-> User")] => "missing field age",
+  [shop.sub("u.age", "User.new(name: \"a\", age: 1, size: 2)"), rbs.sub("-> Integer", "-> User")] => "unknown field size",
+  [shop.sub("u.age", "User.new(name: \"a\", name: \"b\", age: 1)"), rbs.sub("-> Integer", "-> User")] => "duplicate field name",
+  [shop.sub("u.age", "User.new(\"a\", age: 1)"), rbs.sub("-> Integer", "-> User")] => "not both",
+  [shop.sub("u.age", "User.new(\"a\")"), rbs.sub("-> Integer", "-> User")] => "expected 2 arguments",
+  [shop.sub("u.age", "User.new(\"a\", \"b\")"), rbs.sub("-> Integer", "-> User")] => "expected Int, got String",
+  [shop.sub("u.age", "User.new(**u)"), rbs.sub("-> Integer", "-> User")] => "",
+  [shop.sub("u.age", "User.new({ name: \"a\", age: 1 })"), rbs.sub("-> Integer", "-> User")] => "expected 2 arguments",
+  [shop.sub("u.age", "User.new(*u, 1)"), rbs.sub("-> Integer", "-> User")] => "unsupported",
+  [shop.sub("u.age", "User.new(name:, age:)"), rbs.sub("-> Integer", "-> User")] => "unsupported",
+  [shop.sub("u.age", "User.new(\"a\", User.new(\"b\", 1))"), rbs.sub("-> Integer", "-> User")] => "expected Int, got Rules.User",
+  [shop.sub("u.age", "User.new(\"a\", 1).zip"), rbs.sub("-> Integer", "-> User")] => "unsupported record operation zip",
+  [shop.sub("u.age", "User.new(*u)"), rbs.sub("-> Integer", "-> User")] => "expected 2 arguments",
+  [shop.sub("u.age", "User.new(\"a\", 1) { }"), rbs.sub("-> Integer", "-> User")] => "unsupported block",
+  [shop.sub("u.age", "Other.new(1)"), rbs.sub("-> Integer", "-> User")] => "",
+  [shop.sub("u.age", "Shop::User.new(\"a\", 1)"), rbs.sub("-> Integer", "-> User")] => "",
+  [shop.sub("u.age", "User.new(\"a\", 1)"), rbs.sub("-> Integer", "-> Integer")] => "expected Int, got Rules.User",
   [shop.sub("u.age", "u.age == u"), rbs] => "expected Int, got Rules.User",
   [shop.sub("u.age", "u == u").sub("-> Integer", "-> bool"), rbs.sub("-> Integer", "-> bool")] => "unsupported record operation ==",
   [shop.sub("def self.age_of(u)", "def self.age_of(u, v)"), rbs] => "expected 1 required positional parameters",
@@ -94,6 +112,10 @@ raise text unless text.include?("«same» v_u).«split»")
 conditional = projected.sub("(u).zip + same(u).split", "(u.zip > 1 ? u : same(u)).zip + (case u.zip\n    when 1 then u\n    else u\n    end).split").sub("def self.same(u); u; end", "def self.same(u); u; end")
 text = Calcite.from_source(conditional, rbs: projected_rbs.sub("-> Integer", "-> Integer")).definitions
 raise text unless text.include?(".«zip»") && text.include?(".«split»")
+built = Calcite.from_source(shop.sub("u.age", "User.new(age: 1, name: \"a\")"), rbs: rbs.sub("-> Integer", "-> User")).definitions
+raise built unless built.include?('(Rules.User.mk "a" (1 : Int))')
+fresh = Calcite.from_source(shop.sub("u.age", "User.new(name: \"a\", age: 7).age"), rbs: rbs).definitions
+raise fresh unless fresh.include?("(Rules.User.mk \"a\" (7 : Int)).«age»")
 raise "field zip" unless Calcite.from_source(shadow, rbs: shadow_rbs).definitions.include?("(v_u.«zip»)")
 # Not a prefix: the declarations may come in either order.
 reversed = "module Shop\n  def self.age_of: (User) -> Integer\n#{rbs.sub(/\Amodule Shop\n/, "").sub(/  def self.*\n/, "")}"

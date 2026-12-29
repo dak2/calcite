@@ -9,4 +9,6 @@ module Shop
   def self.discount: (User, Integer) -> Integer
   def self.label: (User) -> String
   def self.same_user: (User) -> User
+  def self.birthday: (User) -> User
+  def self.guest: (String) -> User
 end

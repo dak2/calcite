@@ -9,3 +9,8 @@ theorem member_discount (u : User) (h : u.member = true) (p : Int) : discount u 
   simp [discount, h]
 
 theorem same_user_id (u : User) : same_user u = u := rfl
+
+theorem birthday_age (u : User) : (birthday u).age = u.age + 1 := rfl
+
+theorem guest_is_minor (n : String) : «adult?» (guest n) = false := by
+  simp [«adult?», guest]
