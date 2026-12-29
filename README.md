@@ -91,12 +91,12 @@ Pass a trusted file with `--proofs FILE.lean`. Calcite copies it to the output p
 
 ## Verify and compile back to Ruby
 
-Install [elan](https://github.com/leanprover/elan), then run the following commands from the repository root. The tested setup uses Ruby 4.0.10, Lean 4.36.0, and the Lydite revision pinned below.
+Install [elan](https://github.com/leanprover/elan), then run the following commands from the repository root. The tested setup uses Ruby 4.0.10, Lean 4.37.1, and the Lydite revision pinned below.
 
 ```sh
-elan toolchain install leanprover/lean4:v4.36.0
+elan toolchain install leanprover/lean4:v4.37.1
 git clone https://github.com/dak2/lydite.git vendor/lydite
-(cd vendor/lydite && git checkout 981ca217a69bc26659a2e305dfd7b0d294d73bc0 && lake build)
+(cd vendor/lydite && git checkout 4ca4ac5f54d0f31f6631326eae14f19d3e0d2309 && lake build)
 export PATH="$PWD/vendor/lydite/.lake/build/bin:$PATH"
 bin/calcite --verify --proofs Proofs.lean examples/pricing.rb checked
 bin/calcite --roundtrip --proofs Proofs.lean examples/pricing.rb verified

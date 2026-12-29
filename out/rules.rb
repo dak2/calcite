@@ -10,13 +10,26 @@ module Rules
     "Rules.shipping" => :l_Rules_shipping,
     "Rules.checkout" => :l_Rules_checkout,
   }.freeze
+  LEAN_NAMES = {
+    "l_Rules_discounted" => "Rules.discounted",
+    "l_Int_sub" => "Int.sub",
+    "l_Rules_discounted___closed__0" => "Rules.discounted (constant)",
+    "l_Int_ofNat" => "Int.ofNat",
+    "l_Int_decLt" => "Int.decLt",
+    "l_Rules_shipping" => "Rules.shipping",
+    "l_Rules_shipping___closed__0" => "Rules.shipping (constant)",
+    "l_Int_decLe" => "Int.decLe",
+    "l_Rules_shipping___closed__1" => "Rules.shipping (constant)",
+    "l_Rules_checkout" => "Rules.checkout",
+    "l_Int_add" => "Int.add",
+  }.freeze
 
   def discounted(v_price, v_coupon)
     raise ::ArgumentError, "v_price must be an Integer (Int), got #{v_price.inspect}" unless v_price.is_a?(::Integer)
     raise ::ArgumentError, "v_coupon must be an Integer (Int), got #{v_coupon.inspect}" unless v_coupon.is_a?(::Integer)
     l_Rules_discounted(v_price, v_coupon)
   rescue ::SystemStackError
-    raise ::SystemStackError, "`Rules.discounted` ran out of Ruby's stack (deep recursion or deeply nested data); set RUBY_THREAD_VM_STACK_SIZE (bytes) to raise the limit"
+    raise Lydite::StackOverflow, "`Rules.discounted` ran out of Ruby's stack (deep recursion or deeply nested data); set RUBY_THREAD_VM_STACK_SIZE (bytes), or RUBY_FIBER_VM_STACK_SIZE in a Fiber, to raise the limit"
   end
 
   def shipping(v_total, v_member)
@@ -24,7 +37,7 @@ module Rules
     raise ::ArgumentError, "v_member must be true or false (Bool), got #{v_member.inspect}" unless v_member == true || v_member == false
     l_Rules_shipping(v_total, v_member ? 1 : 0)
   rescue ::SystemStackError
-    raise ::SystemStackError, "`Rules.shipping` ran out of Ruby's stack (deep recursion or deeply nested data); set RUBY_THREAD_VM_STACK_SIZE (bytes) to raise the limit"
+    raise Lydite::StackOverflow, "`Rules.shipping` ran out of Ruby's stack (deep recursion or deeply nested data); set RUBY_THREAD_VM_STACK_SIZE (bytes), or RUBY_FIBER_VM_STACK_SIZE in a Fiber, to raise the limit"
   end
 
   def checkout(v_price, v_coupon, v_member)
@@ -33,7 +46,45 @@ module Rules
     raise ::ArgumentError, "v_member must be true or false (Bool), got #{v_member.inspect}" unless v_member == true || v_member == false
     l_Rules_checkout(v_price, v_coupon, v_member ? 1 : 0)
   rescue ::SystemStackError
-    raise ::SystemStackError, "`Rules.checkout` ran out of Ruby's stack (deep recursion or deeply nested data); set RUBY_THREAD_VM_STACK_SIZE (bytes) to raise the limit"
+    raise Lydite::StackOverflow, "`Rules.checkout` ran out of Ruby's stack (deep recursion or deeply nested data); set RUBY_THREAD_VM_STACK_SIZE (bytes), or RUBY_FIBER_VM_STACK_SIZE in a Fiber, to raise the limit"
+  end
+
+  module Lydite
+    extend self
+
+    def persist(x)
+      seen = {}.compare_by_identity
+      work = [x]
+      until work.empty?
+        o = work.pop
+        next if o.nil? || ::Integer === o || seen.key?(o)
+
+        seen[o] = true
+        if ::Array === o
+          work.concat(o)
+        elsif o.respond_to?(:parts)
+          work.concat(o.parts)
+        end
+        o.freeze
+      end
+      x
+    end
+
+    # Not a SystemStackError: `rescue => e` skips it, so a caller could not recover from deep recursion.
+    class StackOverflow < ::StandardError; end
+
+    # Not rewriting `e.backtrace`: callers and tools expect Ruby's own frames there.
+    def backtrace(e)
+      locs = e.backtrace_locations
+      # Not the locations alone: `set_backtrace` replaces the strings but keeps them.
+      return e.backtrace || [] unless locs && locs.map(&:to_s) == e.backtrace
+
+      locs.map do |l|
+        # Not by name alone: a method of the same name in another file is not this module's.
+        name = l.path == __FILE__ && LEAN_NAMES[l.base_label.to_s.delete_prefix("init_").sub(/_(lean|Loop)!\z/, "")]
+        name ? "#{l.path}:#{l.lineno}:in '#{name}'" : l.to_s
+      end
+    end
   end
 
   def l_Rules_discounted(x_1, x_2)
@@ -44,13 +95,12 @@ module Rules
     when 0
       x_3
     when 1
-      x_4.freeze
       x_4
     end
   end
 
   def l_Rules_discounted___closed__0
-    @l_Rules_discounted___closed__0 ||= init_l_Rules_discounted___closed__0.freeze
+    @l_Rules_discounted___closed__0 ||= Lydite.persist(init_l_Rules_discounted___closed__0)
   end
 
   def init_l_Rules_discounted___closed__0
@@ -69,9 +119,7 @@ module Rules
           x_5 = x_4 <= x_1 ? 1 : 0
           case x_5
           when 0
-            x_6 = l_Rules_shipping___closed__1()
-            x_6.freeze
-            return x_6
+            return l_Rules_shipping___closed__1()
           when 1
             state = 1
             next
@@ -81,15 +129,13 @@ module Rules
           next
         end
       when 1
-        x_3 = l_Rules_discounted___closed__0()
-        x_3.freeze
-        return x_3
+        return l_Rules_discounted___closed__0()
       end
     end
   end
 
   def l_Rules_shipping___closed__0
-    @l_Rules_shipping___closed__0 ||= init_l_Rules_shipping___closed__0.freeze
+    @l_Rules_shipping___closed__0 ||= Lydite.persist(init_l_Rules_shipping___closed__0)
   end
 
   def init_l_Rules_shipping___closed__0
@@ -98,7 +144,7 @@ module Rules
   end
 
   def l_Rules_shipping___closed__1
-    @l_Rules_shipping___closed__1 ||= init_l_Rules_shipping___closed__1.freeze
+    @l_Rules_shipping___closed__1 ||= Lydite.persist(init_l_Rules_shipping___closed__1)
   end
 
   def init_l_Rules_shipping___closed__1
@@ -109,7 +155,6 @@ module Rules
   def l_Rules_checkout(x_1, x_2, x_3)
     x_4 = l_Rules_discounted(x_1, x_2)
     x_5 = l_Rules_shipping(x_4, x_3)
-    x_6 = x_4 + x_5
-    x_6
+    x_4 + x_5
   end
 end
