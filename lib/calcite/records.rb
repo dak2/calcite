@@ -86,6 +86,7 @@ class Calcite
         last = node.else_clause&.statements&.body&.last
         last ? record_receiver(last, env) : nil
       when Ast::CallNode
+        return record_receiver(node.receiver, env) if node.name == :with && node.receiver
         return @records[record_type(node.receiver.name.to_s)] if node.name == :new && node.receiver.is_a?(Ast::ConstantReadNode)
         return nil unless !node.receiver || (@module_name && node.receiver.is_a?(Ast::SelfNode))
         result = @annotations[node.name]&.last
@@ -93,7 +94,9 @@ class Calcite
       end
     end
 
-    def record_field(n, left, record, args)
+    def record_field(n, left, record, args, env)
+      return record_with(n, left, record, args, env) if n.name == :with
+      return record_equality(n, left, record, args, env) if %i[== !=].include?(n.name)
       field = n.name.to_s
       fail_at(n, "unsupported record operation #{n.name}") unless args.empty? && !n.block && record.fields.key?(field)
       ["(#{left}.«#{field}»)", record.fields[field]]
@@ -113,8 +116,32 @@ class Calcite
       ["(#{record_type(name)}.mk #{codes.join(" ")})", record_type(name)]
     end
 
-    # Not in written order: the result follows the declared field order, and every value is pure.
+    # Not Ruby's `with` without arguments or with positional ones: it returns self or raises.
+    def record_with(n, left, record, args, env)
+      fail_at(n, "with takes keyword arguments") unless args.size == 1 && args.first.type == "keyword_hash_node" && !n.block
+      given = keyword_pairs(args.first, record)
+      updates = []
+      record.fields.each { |field, type| updates << "«#{field}» := #{expect(given[field], env, type)}" if given.key?(field) }
+      fail_at(n, "with needs at least one field") if updates.empty?
+      ["({ #{left} with #{updates.join(", ")} })", record_type(record.name)]
+    end
+
+    # Not Data#eql? or equal?: only `==`, which compares the fields.
+    def record_equality(n, left, record, args, env)
+      fail_at(n, "unsupported record operation #{n.name}") unless args.size == 1 && !n.block
+      same = "(decide (#{left} = #{expect(args.first, env, record_type(record.name))}))"
+      [n.name == :== ? same : "(!#{same})", BOOL]
+    end
+
     def keyword_values(hash, record)
+      given = keyword_pairs(hash, record)
+      missing = record.fields.keys.reject { |field| given.key?(field) }
+      fail_at(hash, "missing field #{missing.first}") unless missing.empty?
+      # Not in written order: the result follows the declared field order, and every value is pure.
+      record.fields.keys.map { |field| given[field] }
+    end
+
+    def keyword_pairs(hash, record)
       given = {}
       hash.elements.each do |pair|
         fail_at(pair, "expected a field: value pair") unless pair.is_a?(Ast::AssocNode) && pair.key.type == "symbol_node"
@@ -123,14 +150,12 @@ class Calcite
         fail_at(pair, "duplicate field #{field}") if given.key?(field)
         given[field] = pair.value
       end
-      missing = record.fields.keys.reject { |field| given.key?(field) }
-      fail_at(hash, "missing field #{missing.first}") unless missing.empty?
-      record.fields.keys.map { |field| given[field] }
+      given
     end
 
     def record_structure(record)
       lines = record.fields.map { |field, type| "  «#{field}» : #{type}" }
-      "structure #{record.name} where\n#{lines.join("\n")}"
+      "structure #{record.name} where\n#{lines.join("\n")}\nderiving DecidableEq"
     end
   end
 end

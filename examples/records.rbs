@@ -11,4 +11,7 @@ module Shop
   def self.same_user: (User) -> User
   def self.birthday: (User) -> User
   def self.guest: (String) -> User
+  def self.rename: (User, String) -> User
+  def self.same_person?: (User, User) -> bool
+  def self.different?: (User, User) -> bool
 end

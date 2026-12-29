@@ -50,7 +50,7 @@ raise "qualified name" unless Calcite.from_source(shop, rbs: qualified).definiti
   [shop.sub("u.age", "User.new(\"a\", age: 1)"), rbs.sub("-> Integer", "-> User")] => "not both",
   [shop.sub("u.age", "User.new(\"a\")"), rbs.sub("-> Integer", "-> User")] => "expected 2 arguments",
   [shop.sub("u.age", "User.new(\"a\", \"b\")"), rbs.sub("-> Integer", "-> User")] => "expected Int, got String",
-  [shop.sub("u.age", "User.new(**u)"), rbs.sub("-> Integer", "-> User")] => "",
+  [shop.sub("u.age", "User.new(**u)"), rbs.sub("-> Integer", "-> User")] => "expected a field: value pair",
   [shop.sub("u.age", "User.new({ name: \"a\", age: 1 })"), rbs.sub("-> Integer", "-> User")] => "expected 2 arguments",
   [shop.sub("u.age", "User.new(*u, 1)"), rbs.sub("-> Integer", "-> User")] => "unsupported",
   [shop.sub("u.age", "User.new(name:, age:)"), rbs.sub("-> Integer", "-> User")] => "unsupported",
@@ -62,7 +62,19 @@ raise "qualified name" unless Calcite.from_source(shop, rbs: qualified).definiti
   [shop.sub("u.age", "Shop::User.new(\"a\", 1)"), rbs.sub("-> Integer", "-> User")] => "",
   [shop.sub("u.age", "User.new(\"a\", 1)"), rbs.sub("-> Integer", "-> Integer")] => "expected Int, got Rules.User",
   [shop.sub("u.age", "u.age == u"), rbs] => "expected Int, got Rules.User",
-  [shop.sub("u.age", "u == u").sub("-> Integer", "-> bool"), rbs.sub("-> Integer", "-> bool")] => "unsupported record operation ==",
+  [shop.sub("u.age", "u == 1").sub("-> Integer", "-> bool"), rbs.sub("-> Integer", "-> bool")] => "expected Rules.User, got Int",
+  [shop.sub("u.age", "u.equal?(u)").sub("-> Integer", "-> bool"), rbs.sub("-> Integer", "-> bool")] => "unsupported record operation equal?",
+  [shop.sub("u.age", "u.with(*u)"), rbs.sub("-> Integer", "-> User")] => "with takes keyword arguments",
+  [shop.sub("u.age", "u.with(age:)"), rbs.sub("-> Integer", "-> User")] => "unsupported implicit_node",
+  [shop.sub("u.age", "u.with(**u)"), rbs.sub("-> Integer", "-> User")] => "expected a field: value pair",
+  [shop.sub("u.age", "u == v").sub("(u)", "(u, v)").sub("User = Data.define(:name, :age)", "User = Data.define(:name, :age)\n  Pet = Data.define(:name)"), rbs.sub("(User) -> Integer", "(User, Pet) -> bool").sub("  end\n", "  end\n  class Pet < Data\n    attr_reader name: String\n  end\n")] => "expected Rules.User, got Rules.Pet",
+  [shop.sub("u.age", "u.eql?(u)").sub("-> Integer", "-> bool"), rbs.sub("-> Integer", "-> bool")] => "unsupported record operation eql?",
+  [shop.sub("u.age", "u.with"), rbs.sub("-> Integer", "-> User")] => "with takes keyword arguments",
+  [shop.sub("u.age", "u.with(1)"), rbs.sub("-> Integer", "-> User")] => "with takes keyword arguments",
+  [shop.sub("u.age", "u.with(size: 1)"), rbs.sub("-> Integer", "-> User")] => "unknown field size",
+  [shop.sub("u.age", "u.with(age: 1, age: 2)"), rbs.sub("-> Integer", "-> User")] => "duplicate field age",
+  [shop.sub("u.age", "u.with(age: \"x\")"), rbs.sub("-> Integer", "-> User")] => "expected Int, got String",
+  [shop.sub("u.age", "u.with(age: 1) { }"), rbs.sub("-> Integer", "-> User")] => "with takes keyword arguments",
   [shop.sub("def self.age_of(u)", "def self.age_of(u, v)"), rbs] => "expected 1 required positional parameters",
   [shop.sub("Data.define(:name, :age)", "Data.define(:name, :name)"), rbs] => "duplicate field",
   [shop.sub("Data.define(:name, :age)", "Data.define(:name, \"age\")"), rbs] => "expected a symbol field",
@@ -116,6 +128,12 @@ built = Calcite.from_source(shop.sub("u.age", "User.new(age: 1, name: \"a\")"), 
 raise built unless built.include?('(Rules.User.mk "a" (1 : Int))')
 fresh = Calcite.from_source(shop.sub("u.age", "User.new(name: \"a\", age: 7).age"), rbs: rbs).definitions
 raise fresh unless fresh.include?("(Rules.User.mk \"a\" (7 : Int)).«age»")
+with_eq = Calcite.from_source(shop.sub("u.age", "u.with(age: 1) == u").sub("-> Integer", "-> bool"), rbs: rbs.sub("-> Integer", "-> bool")).definitions
+raise with_eq unless with_eq.include?("(decide (({ v_u with «age» := (1 : Int) }) = v_u))")
+negated = Calcite.from_source(shop.sub("u.age", "u != u").sub("-> Integer", "-> bool"), rbs: rbs.sub("-> Integer", "-> bool")).definitions
+raise negated unless negated.include?("(!(decide (v_u = v_u)))")
+kept = Calcite.from_source(projected.sub("(u).zip + same(u).split", "u.with(zip: 1).zip + u.with(split: 2).split"), rbs: projected_rbs).definitions
+raise kept unless kept.include?(".«zip»")
 raise "field zip" unless Calcite.from_source(shadow, rbs: shadow_rbs).definitions.include?("(v_u.«zip»)")
 # Not a prefix: the declarations may come in either order.
 reversed = "module Shop\n  def self.age_of: (User) -> Integer\n#{rbs.sub(/\Amodule Shop\n/, "").sub(/  def self.*\n/, "")}"
