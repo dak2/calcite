@@ -135,6 +135,9 @@ end
 { "min_by" => "<", "max_by" => ">" }.each do |call, compare|
   lean = Calcite.from_source("#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).#{call} { |n, a| a }.nil? ? 0 : 1 : 0\nend\n").definitions
   check(lean.include?("then (m_item, m_next) else m_best") && lean.include?("(decide (m_next #{compare} m_best.2))") && lean.include?("match #{zipped} with"), lean)
+  # Not an Int key only: a String key compares as Lean's String order, with the pair kept whole.
+  lean = Calcite.from_source("#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).#{call} { |n, a| n }.nil? ? 0 : 1 : 0\nend\n").definitions
+  check(lean.include?("(m_best : (String × Int) × String)") && lean.include?("(decide (m_next #{compare} m_best.2))"), lean)
 end
 # Not an accident: a map block over names and numbers may build integer pairs, as a map over integers does, but never name and number pairs.
 built = Calcite.from_source("def f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).map { |n, a| [a, a + 1] } : []\nend\n", rbs: "class Object\n  def f: (Array[String], Array[Integer]) -> Array[[Integer, Integer]]\nend\n").definitions

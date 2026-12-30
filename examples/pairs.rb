@@ -242,6 +242,14 @@ def youngest_entry(names, ages)
   names.size == ages.size ? names.zip(ages).min_by { |name, age| age } : nil
 end
 
+def first_alphabetical(names, ages)
+  names.size == ages.size ? names.zip(ages).min_by { |name, age| name } : nil
+end
+
+def last_alphabetical(names, ages)
+  names.size == ages.size ? names.zip(ages).max_by { |name, age| name } : nil
+end
+
 def first_minor(names, ages)
   names.size == ages.size ? names.zip(ages).find { |name, age| age < 18 } : nil
 end
