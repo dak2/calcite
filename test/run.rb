@@ -876,7 +876,8 @@ Dir.mktmpdir do |dir|
               rates = [{}, { 1 => 100 }, { 1 => 50, 2 => 200, -1 => 7 }, { 2**100 => 3, 0 => -4 }]
               keys = [-1, 0, 1, 2, 3, 2**100]
               { rate_for: rates.product(keys), priced: rates.product(keys, ints), table_size: rates.product,
-                no_rates?: rates.product, local_rate: rates.product(keys) }
+                no_rates?: rates.product, local_rate: rates.product(keys),
+                base_rates: [[]], rates_for: bools.product, same_rates: rates.product, rate_of: keys.product, fixed_rate: keys.product }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
