@@ -1,0 +1,7 @@
+class Object
+  def rate_for: (Hash[Integer, Integer], Integer) -> Integer
+  def priced: (Hash[Integer, Integer], Integer, Integer) -> Integer
+  def table_size: (Hash[Integer, Integer]) -> Integer
+  def no_rates?: (Hash[Integer, Integer]) -> bool
+  def local_rate: (Hash[Integer, Integer], Integer) -> Integer
+end
