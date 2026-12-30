@@ -60,6 +60,8 @@ theorem neighbours_single : neighbours [4] = [] := by decide
 
 theorem entry_name_example : entry_name ("bob", 3) = "bob" := by decide
 theorem entry_age_example : entry_age ("bob", 3) = 3 := by decide
+theorem entry_label_example : entry_label ("bob", 3) = "bob: 3" := by decide
+theorem name_pair_swap_example : name_pair_swap ("a", "b") = ("b", "a") := by decide
 theorem roster_example : roster ["a", "b"] [1, 2] = [("a", 1), ("b", 2)] := by decide
 theorem roster_mismatch : roster ["a"] [] = [] := by decide
 theorem roster_size_example : roster_size ["a", "b"] [1, 2] = 2 := by decide

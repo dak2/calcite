@@ -41,6 +41,8 @@ class Object
   def steps: (Array[Integer]) -> Array[[Integer, Integer]]
   def entry_name: ([String, Integer]) -> String
   def entry_age: ([String, Integer]) -> Integer
+  def entry_label: ([String, Integer]) -> String
+  def name_pair_swap: ([String, String]) -> [String, String]
   def roster: (Array[String], Array[Integer]) -> Array[[String, Integer]]
   def roster_size: (Array[String], Array[Integer]) -> Integer
   def roster_total: (Array[[String, Integer]]) -> Integer
