@@ -17,6 +17,8 @@ class Calcite
   # Not in DOMAIN: inference never guesses an array of strings. A signature or a string literal says so.
   STRINGS = "List #{STRING}".freeze
   NIL = "Nil".freeze
+  # Not in NULLABLE: a String and nil meet as Option String, an integer and nil as Option Int.
+  STRING_OPTION = "Option #{STRING}".freeze
   NULLABLE = [OPTION, NIL].freeze
   # Not in NULLABLE: an integer and a pair meet nil as different Options.
   PAIR_OPTION = "Option (#{PAIR})".freeze
@@ -30,11 +32,12 @@ class Calcite
   # Not in DOMAIN: inference never guesses a Hash. Only a signature says so, and it is only read, so Lean's iteration order never shows.
   HASH = "Std.HashMap #{INT} #{INT}".freeze
   TYPES = { "Integer" => INT, "Hash[Integer, Integer]" => HASH, "bool" => BOOL, "String" => STRING, "Array[Integer]" => INTS,
-            "Integer?" => OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
+            "Integer?" => OPTION, "String?" => STRING_OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
             "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS,
             "[String, Integer]" => STRING_INT_PAIR, "Array[[String, Integer]]" => STRING_INT_PAIRS,
             "[String, Integer]?" => STRING_INT_OPTION,
             "[String, String]" => STRING_PAIR, "Array[[String, String]]" => STRING_PAIRS, "[String, String]?" => STRING_PAIR_OPTION }.freeze
+  # Not STRING_OPTION: inference never guesses a nullable type.
   # Not OPTION: inference never guesses a nullable type. A signature must say so.
   # Not TYPES minus the rest: a new signature type would widen what inference may guess.
   DOMAIN = [INT, BOOL, STRING, INTS].freeze

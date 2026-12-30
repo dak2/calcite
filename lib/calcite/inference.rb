@@ -210,9 +210,10 @@ class Calcite
       operands = [receiver, *arg_types]
       result = case n.name
                when :==, :!=
-                 if [receiver, arg_types.first].any? { |t| NULLABLE.include?(t) }
-                   coerce(n, ["", receiver], OPTION)
-                   coerce(n, ["", arg_types.first], OPTION)
+                 if [receiver, arg_types.first].any? { |t| NULLABLE.include?(t) || t == STRING_OPTION }
+                   want = option_for([receiver, arg_types.first])
+                   coerce(n, ["", receiver], want)
+                   coerce(n, ["", arg_types.first], want)
                  else
                    equal_types(n, receiver, arg_types.first)
                  end
@@ -221,7 +222,7 @@ class Calcite
                  equal_types(n, receiver, arg_types.first)
                  receiver
                when :nil?
-                 fail_at(n, "expected an Integer? or [Integer, Integer]? value. Supply a signature with --rbs FILE") unless receiver == OPTION || pair_option?(receiver)
+                 fail_at(n, "expected an Integer?, String? or [Integer, Integer]? value. Supply a signature with --rbs FILE") unless receiver == OPTION || receiver == STRING_OPTION || pair_option?(receiver)
                  BOOL
                when :include?
                  # Not a new row: an unknown receiver stays a String or integer array, so no signature changes.
@@ -287,8 +288,12 @@ class Calcite
                  INTS
                when :first, :last
                  if args.empty? && [PAIRS, STRINGS].include?(receiver)
-                   fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
-                   receiver == PAIRS ? PAIR : STRING
+                   if receiver == STRINGS && !proved_nonempty?(n.receiver)
+                     STRING_OPTION
+                   else
+                     fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
+                     receiver == PAIRS ? PAIR : STRING
+                   end
                  elsif args.empty? && proved_nonempty?(n.receiver, option: true) && open_list?(receiver)
                    element_of(n, receiver)
                  elsif args.empty?
