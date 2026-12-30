@@ -25,7 +25,7 @@ jobs:
         run: |
           git clone https://github.com/dak2/lydite.git vendor/lydite
           cd vendor/lydite
-          git checkout 981ca217a69bc26659a2e305dfd7b0d294d73bc0
+          git checkout 4ca4ac5f54d0f31f6631326eae14f19d3e0d2309
           lake build
           echo "$PWD/.lake/build/bin" >> "$GITHUB_PATH"
       - run: ruby test/run.rb
