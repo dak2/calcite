@@ -1,0 +1,12 @@
+class Object
+  def coupon_label: (String?) -> String
+  def non_empty: (String) -> String?
+  def first_name: (Array[String]) -> String?
+  def last_name_or: (Array[String], String) -> String
+  def blank?: (String?) -> bool
+  def same_code?: (String?, String?) -> bool
+  def no_code?: (String?) -> bool
+  def code_or: (String?, String?) -> String?
+  def code_length: (String?) -> Integer
+  def known_name: (Array[String]) -> String?
+end

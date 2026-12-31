@@ -139,6 +139,14 @@ end
   lean = Calcite.from_source("#: (Array[String], Array[Integer]) -> Integer\ndef f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).#{call} { |n, a| n }.nil? ? 0 : 1 : 0\nend\n").definitions
   check(lean.include?("(m_best : (String × Int) × String)") && lean.include?("(decide (m_next #{compare} m_best.2))"), lean)
 end
+# Not option: true for a string guard: a loop test still proves the array nonempty, so first and last stay Strings there.
+%w[first last].each do |end_call|
+  lean = Calcite.from_source("#: (Array[String]) -> String\ndef f(xs)\n  n = 0\n  r = \"\"\n  while !xs.empty? && n < 1\n    r = xs.#{end_call}\n    n += 1\n  end\n  r\nend\n").definitions
+  check(lean.include?("List.#{end_call == "first" ? "headD" : "getLastD"}") && !lean.include?("Option String"), lean)
+end
+# Not Option Int for a helper beside nil: a String? result makes the open helper result a string.
+open_helper = Calcite.from_source("def identity(x)\n  x\nend\n\ndef f(x, b)\n  b ? identity(x) : nil\nend\n", rbs: "class Object\n  def f: (String, bool) -> String?\nend\n").definitions
+check(open_helper.include?("(some (Rules.«identity» v_x))"), open_helper)
 # Not an accident: a map block over names and numbers may build integer pairs, as a map over integers does, but never name and number pairs.
 built = Calcite.from_source("def f(ns, xs)\n  ns.size == xs.size ? ns.zip(xs).map { |n, a| [a, a + 1] } : []\nend\n", rbs: "class Object\n  def f: (Array[String], Array[Integer]) -> Array[[Integer, Integer]]\nend\n").definitions
 check(built.include?("(v_a, (v_a + (1 : Int)))") && built.include?("List (Int × Int)"), built)
@@ -664,13 +672,13 @@ end
   "def f; [\"a\"].include?(\"a\"); end" => "«f»  : Bool",
   "def f(i); [\"a\", \"b\"].take(2).size + i; end" => "«f» (v_i : Int) : Int" }.each do |source, signature|
 end
-# Not kept through a reassignment: sort and uniq keep a proved list nonempty only until the list is assigned.
+# Not kept through a reassignment: sort and uniq keep a proved list nonempty only until the list is assigned, then first is an Option String.
 %w[sort uniq].each do |op|
   source = "#: (Array[String], Array[String]) -> String\ndef f(xs, other)\n  n = 0\n  r = \"\"\n  while !xs.empty? && n < 1\n    xs = other\n    r = xs.#{op}.first\n    n += 1\n  end\n  r\nend"
   Calcite.from_source(source)
   raise "accepted #{op}"
 rescue Calcite::Error => e
-  check(e.message.include?("a guard has shown to be nonempty"), "#{op}: #{e.message}")
+  check(e.message.include?("expected String, got Option String"), "#{op}: #{e.message}")
 end
 # Not a variable default: only a string literal makes an open `[]` receiver of fetch a string array.
 { "def f; [].fetch(0, \"d\"); end" => "«f»  : String",
@@ -748,7 +756,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable tables pairs hashes].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable nullable_strings tables pairs hashes].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -881,6 +889,12 @@ Dir.mktmpdir do |dir|
                 same_head?: lists.product(lists), missing?: lists.product, absent?: ([nil] + ints).product,
                 increment: lists.product, share: lists.product, rank: [1, 2, 3, -1].product,
                 first_zero?: lists.product, last_index: lists.product((-1..4).to_a) }
+            when "nullable_strings"
+              codes = [nil, "", "a", "SAVE", "é"]
+              names = [[], [""], ["a"], ["a", "b"], ["", "x"]]
+              { coupon_label: codes.product, non_empty: ["", "a", "é"].product, first_name: names.product,
+                last_name_or: names.product(["z", ""]), blank?: codes.product, same_code?: codes.product(codes),
+                no_code?: codes.product, code_or: codes.product(codes), code_length: codes.product, known_name: names.product }
             when "tables"
               keys = (-1..5).to_a
               { rate: keys.product, known_tier?: keys.product, discount: keys.product(ints),

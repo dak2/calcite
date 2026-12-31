@@ -161,7 +161,7 @@ class Calcite
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
     previous = [@current, @self_function, @facts, @result_want, @loop_held]
-    @result_want = pair_parts(result) || pair_option?(result) || result == STRINGS || pair_list?(result) ? result : nil
+    @result_want = pair_parts(result) || pair_option?(result) || result == STRING_OPTION || result == STRINGS || pair_list?(result) ? result : nil
     @current = n.name
     # Not the caller's guards: the callee's locals are unrelated names.
     @facts = Set.new
@@ -529,13 +529,13 @@ class Calcite
     ["(if #{test} then #{yes_code} else #{no_code})", type]
   end
 
-  # Not a general union: only an integer and nil meet, as Option Int.
+  # Not a general union: an integer or a string meets nil, as Option Int or Option String.
   def join(n, a, b)
     types = [a.last, b.last]
-    if types.any? { |t| NULLABLE.include?(t) || pair_option?(t) }
+    if types.any? { |t| NULLABLE.include?(t) || pair_option?(t) || t == STRING_OPTION }
       return [a.first, b.first, NIL] if a.last == NIL && b.last == NIL
       pair = types.find { |t| pair_parts(t) } || types.map { |t| pair_of_option(t) }.compact.first
-      want = pair ? option_of(pair) : OPTION
+      want = pair ? option_of(pair) : option_for(types)
       return [coerce(n, a, want), coerce(n, b, want), want]
     end
     # Not a table: beside a Hash value, a literal must become the same Std.HashMap.
@@ -544,12 +544,26 @@ class Calcite
     [a.first, b.first, a.last]
   end
 
+  # Not OPTION for a string: nil beside a String is Option String, and any other mix fails in coerce.
+  # Not a guess for an open type: only a String? result says an unresolved helper result beside nil is a string.
+  def option_for(types)
+    return STRING_OPTION if types.include?(STRING) || types.include?(STRING_OPTION)
+    types.any?(Array) && @result_want == STRING_OPTION ? STRING_OPTION : OPTION
+  end
+
   def coerce(n, pair, want)
     code, type = pair
     return code if type.is_a?(String) && type == want
     if pair_option?(want)
       return "(none : #{want})" if type == NIL
       return "(some #{code})" if type == pair_of_option(want)
+    end
+    if want == STRING_OPTION
+      return "(none : Option String)" if type == NIL
+      if type == STRING || type.is_a?(Array)
+        constrain(n, [type], [[STRING]]) if @constraints && type.is_a?(Array)
+        return "(some #{code})"
+      end
     end
     if want == OPTION
       return "(none : Option Int)" if type == NIL
@@ -1053,8 +1067,9 @@ class Calcite
   # Not a loop test for nullable locals: it would turn their Option into an Int where main keeps the Option.
   def read_local(n, env, narrow: true)
     type = env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }
-    return [local(n.name), type] unless narrow && (type == OPTION || pair_option?(type)) && @facts.include?([:nonnull, n.name]) && !@loop_held&.include?([:nonnull, n.name])
+    return [local(n.name), type] unless narrow && (type == OPTION || type == STRING_OPTION || pair_option?(type)) && @facts.include?([:nonnull, n.name]) && !@loop_held&.include?([:nonnull, n.name])
     return ["(Option.getD #{local(n.name)} #{pair_default(pair_of_option(type))})", pair_of_option(type)] if pair_option?(type)
+    return ["(Option.getD #{local(n.name)} \"\")", STRING] if type == STRING_OPTION
     ["(Option.getD #{local(n.name)} 0)", INT]
   end
 
@@ -1073,7 +1088,9 @@ class Calcite
   end
 
   def string_end(n, left)
-    fail_at(n, "expected an array a guard has shown to be nonempty") unless proved_nonempty?(n.receiver)
+    # Not a guard error: Ruby's nil maps to none, as for integers.
+    # Not option: true: a loop guard still proves a string array nonempty, as it did before String? existed.
+    return ["(#{n.name == :first ? "List.head?" : "List.getLast?"} #{left})", STRING_OPTION] unless proved_nonempty?(n.receiver)
     ["(#{n.name == :first ? "List.headD" : "List.getLastD"} #{left} \"\")", STRING]
   end
 
@@ -1618,7 +1635,7 @@ class Calcite
         when :negative? then return ["(decide (#{left} < 0))", BOOL]
         end
       end
-      return ["(Option.isNone #{left})", BOOL] if n.name == :nil? && (type == OPTION || pair_option?(type))
+      return ["(Option.isNone #{left})", BOOL] if n.name == :nil? && (type == OPTION || type == STRING_OPTION || pair_option?(type))
       return ["(!#{left})", BOOL] if n.name == :! && type == BOOL
       return ["(-#{left})", INT] if n.name == :-@ && type == INT
     elsif args.size == 1
@@ -1630,8 +1647,9 @@ class Calcite
         fail_at(n, "unsupported Hash comparison") if type == TABLE
         right, right_type = expression(args.first, env, want: type == STRINGS ? STRINGS : nil)
         fail_at(n, "unsupported nullable pair comparison") if pair_option?(type) || pair_option?(right_type)
-        if NULLABLE.include?(type) || NULLABLE.include?(right_type)
-          return ["(#{coerce(n, [left, type], OPTION)} #{op} #{coerce(n, [right, right_type], OPTION)})", BOOL]
+        if NULLABLE.include?(type) || NULLABLE.include?(right_type) || [type, right_type].include?(STRING_OPTION)
+          want = option_for([type, right_type])
+          return ["(#{coerce(n, [left, type], want)} #{op} #{coerce(n, [right, right_type], want)})", BOOL]
         end
         return ["(#{left} #{op} #{coerce(n, [right, right_type], type)})", BOOL]
       end
