@@ -35,9 +35,11 @@ class Calcite
       # Not the raw name: RBS prints a tuple as `[ Integer, Integer ]`.
       text = type.gsub("[ ", "[").gsub(" ]", "]")
       TYPES.fetch(text) do
-        name = record_name(text)
+        # Not a nested array: only `Array[Record]` is a list of records.
+        listed = text.start_with?("Array[") && text.end_with?("]")
+        name = record_name(listed ? text[6...-1] : text)
         raise Error, "#{loc}: unsupported RBS type #{type}" unless name && @records.key?(record_type(name))
-        record_type(name)
+        listed ? "List #{record_type(name)}" : record_type(name)
       end
     end
   end
