@@ -1,0 +1,11 @@
+class Object
+  def fee_for: (Hash[String, Integer], String) -> Integer
+  def shipping: (Hash[String, Integer], String, Integer) -> Integer
+  def country_count: (Hash[String, Integer]) -> Integer
+  def no_fees?: (Hash[String, Integer]) -> bool
+  def label_for: (Hash[String, String], String) -> String
+  def known_label?: (Hash[String, String], String) -> bool
+  def tier_name: (Hash[Integer, String], Integer) -> String
+  def same_fees: (Hash[String, Integer]) -> Hash[String, Integer]
+  def both_fees: (Hash[String, Integer], Hash[String, Integer], String) -> Integer
+end
