@@ -865,6 +865,7 @@ class Calcite
                       end
     list_type = settled(list_type)
     return string_block(n, list, env) if list_type == STRINGS
+    return record_block(n, list, list_type, env) if record_list?(list_type)
 
     pairs = pair_list?(list_type)
     list = coerce(n.receiver, [list, list_type], INTS) unless pairs
@@ -1486,6 +1487,7 @@ class Calcite
     record = type.is_a?(String) ? @records[type] : nil
     return record_field(n, left, record, args, env) if record
     return hash_read(n, left, args, env) if type == HASH
+    return record_list_call(n, left, type, args, env) if record_list?(type)
     # Not infer_operation: its rows know only integer pairs, so a name and a number would fail beside an unannotated helper.
     return infer_operation(n, type, args, env) if @constraints && !named_pair_type?(type)
     return pair_element(n, left, args, type) if pair_parts(type) && n.name == :[]

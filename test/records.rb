@@ -138,4 +138,38 @@ raise "field zip" unless Calcite.from_source(shadow, rbs: shadow_rbs).definition
 # Not a prefix: the declarations may come in either order.
 reversed = "module Shop\n  def self.age_of: (User) -> Integer\n#{rbs.sub(/\Amodule Shop\n/, "").sub(/  def self.*\n/, "")}"
 raise "declaration order" unless Calcite.from_source(shop, rbs: reversed).definitions.include?("structure User")
+# Not a first, last, find or min_by: a list of records has blocks and sizes only, and every other call says so.
+shop_list = lambda do |body, signature|
+  [shop.sub("def self.age_of(u); u.age; end", "def self.age_of(us)\n    #{body}\n  end"),
+   rbs.sub("def self.age_of: (User) -> Integer", "def self.age_of: #{signature}")]
+end
+list_ok = shop_list.call("us.select { |u| u.age > 1 }.map { |u| u.name }.size", "(Array[User]) -> Integer")
+raise "list chain" unless Calcite.from_source(list_ok.first, rbs: list_ok.last).definitions.include?(".filter (fun (v_u : Rules.User)")
+nested = shop_list.call("x = 3\n    us.sum { |u| us.sum { |u| u.age } + u.age } + x", "(Array[User]) -> Integer")
+raise "nested blocks" unless Calcite.from_source(nested.first, rbs: nested.last).definitions.include?("v_u.«age»")
+qualified_list = Calcite.from_source(list_ok.first, rbs: list_ok.last.sub("(Array[User])", "(Array[::Shop::User])")).definitions
+raise "qualified list" unless qualified_list.include?("List Rules.User")
+{
+  ["us.sum(5) { |u| u.age }", "(Array[User]) -> Integer"] => "unsupported block call",
+  ["us.find { |u| u.age > 1 }.nil? ? 0 : 1", "(Array[User]) -> Integer"] => "on an array of records",
+  ["us.min_by { |u| u.age }.nil? ? 0 : 1", "(Array[User]) -> Integer"] => "on an array of records",
+  ["us.first.age", "(Array[User]) -> Integer"] => "unsupported array of records operation first",
+  ["us[0].age", "(Array[User]) -> Integer"] => "unsupported array of records operation []",
+  ["us.sort.size", "(Array[User]) -> Integer"] => "unsupported array of records operation sort",
+  ["us.sum { |u| u }", "(Array[User]) -> Integer"] => "expected Int, got Rules.User",
+  ["us.map { |u| u.age > 1 }.size", "(Array[User]) -> Integer"] => "expected an Integer, String or record block result",
+  ["us.sum { |u, v| u.age }", "(Array[User]) -> Integer"] => "expected one explicit block parameter",
+  ["us.sum { |u| u.nope }", "(Array[User]) -> Integer"] => "unsupported record operation nope",
+  ["us.map { |u| u.name }", "(Array[User]) -> Array[Integer]"] => "expected List Int, got List String",
+  ["0", "(Array[Array[User]]) -> Integer"] => "unsupported RBS type",
+  ["0", "(Array[User?]) -> Integer"] => "unsupported RBS type"
+}.each do |(body, signature), message|
+  source, list_rbs = shop_list.call(body, signature)
+  begin
+    Calcite.from_source(source, rbs: list_rbs)
+    raise "accepted #{body}"
+  rescue Calcite::Error => e
+    raise "#{body}: #{e.message}" unless e.message.include?(message)
+  end
+end
 puts "Record inputs checked"

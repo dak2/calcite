@@ -1,0 +1,24 @@
+module Cart
+  class Line < Data
+    attr_reader sku: String
+    attr_reader price: Integer
+    attr_reader quantity: Integer
+    attr_reader taxable: bool
+  end
+
+  def self.subtotal: (Array[Line]) -> Integer
+  def self.taxable_total: (Array[Line]) -> Integer
+  def self.skus: (Array[Line]) -> Array[String]
+  def self.quantities: (Array[Line]) -> Array[Integer]
+  def self.discounted: (Array[Line], Integer) -> Array[Line]
+  def self.bulk_count: (Array[Line]) -> Integer
+  def self.all_in_stock?: (Array[Line]) -> bool
+  def self.any_free?: (Array[Line]) -> bool
+  def self.none_negative?: (Array[Line]) -> bool
+  def self.without_empty: (Array[Line]) -> Array[Line]
+  def self.line_count: (Array[Line]) -> Integer
+  def self.empty_cart?: (Array[Line]) -> bool
+  def self.has_lines?: (Array[Line]) -> bool
+  def self.same_cart?: (Array[Line], Array[Line]) -> bool
+  def self.changed?: (Array[Line], Array[Line]) -> bool
+end

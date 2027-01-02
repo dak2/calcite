@@ -153,6 +153,70 @@ class Calcite
       given
     end
 
+    RECORD_BLOCKS = %i[sum map collect select filter find_all reject count all? any? none?].freeze
+
+    # Not a general list: only a list whose element is a declared record, so the text must name one.
+    def record_list_element(type)
+      return nil unless type.is_a?(String) && type.start_with?("List ")
+      element = type.delete_prefix("List ")
+      @records.key?(element) ? element : nil
+    end
+
+    def record_list?(type) = !record_list_element(type).nil?
+
+    # Not find, min_by or max_by: they return a record or nil, and a nullable record has no type yet.
+    # Not a pair-style second parameter: a record is read by its fields, so the block takes one parameter.
+    def record_block(n, list, type, env)
+      fail_at(n, "expected sum, map, select, reject, count, all?, any? or none? on an array of records") unless RECORD_BLOCKS.include?(n.name)
+      fail_at(n, "expected no arguments") unless (n.arguments&.arguments || []).empty?
+      element = record_list_element(type)
+      param = counted_param(n.block)
+      fail_at(n.block, "expected one explicit block parameter") unless param
+      body = n.block.body
+      fail_at(n.block, "expected a single block expression") unless body.is_a?(Ast::StatementsNode) && body.body.size == 1
+      item = body.body.first
+      scope = env.merge(param => element)
+      fun = ->(code) { "(fun (#{local(param)} : #{element}) => #{code})" }
+      return record_map(n, list, item, scope, fun, param) if %i[map collect].include?(n.name)
+      if n.name == :sum
+        return ["(List.sum (#{list}.map #{fun.call(forgetting([param]) { expect(item, scope, INT) })}))", INT]
+      end
+      test = forgetting([param]) { expect(item, scope, BOOL) }
+      kept = "(#{list}.filter #{fun.call(n.name == :reject ? "(!#{test})" : test)})"
+      case n.name
+      when :count then ["(Int.ofNat (List.length #{kept}))", INT]
+      when :all? then ["(#{list}.all #{fun.call(test)})", BOOL]
+      when :any? then ["(#{list}.any #{fun.call(test)})", BOOL]
+      when :none? then ["(!(#{list}.any #{fun.call(test)}))", BOOL]
+      else [kept, type]
+      end
+    end
+
+    # Not a pair or a nested list: a map block yields integers, strings or records.
+    def record_map(n, list, item, scope, fun, param)
+      code, result = forgetting([param]) { expression(item, scope) }
+      result = resolved(result)
+      fail_at(n, "expected an Integer, String or record block result") unless [INT, STRING].include?(result) || @records.key?(result)
+      mapped = result == STRING ? STRINGS : "List #{result}"
+      mapped = INTS if result == INT
+      ["(#{list}.map #{fun.call(code)})", mapped]
+    end
+
+    # Not first, last or []: a record has no default value for a guarded read to fall back on.
+    def record_list_call(n, left, type, args, env)
+      case n.name
+      when :size, :length then return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
+      when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
+      when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
+      when :==, :!=
+        if args.one?
+          same = "(decide (#{left} = #{expect(args.first, env, type)}))"
+          return [n.name == :== ? same : "(!#{same})", BOOL]
+        end
+      end
+      fail_at(n, "unsupported array of records operation #{n.name}")
+    end
+
     def record_structure(record)
       lines = record.fields.map { |field, type| "  «#{field}» : #{type}" }
       "structure #{record.name} where\n#{lines.join("\n")}\nderiving DecidableEq"

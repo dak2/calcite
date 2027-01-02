@@ -951,6 +951,39 @@ Dir.mktmpdir do |dir|
   end
   check(Rules::User.members == old::User.members, "record fields")
   puts "records: #{count} matched"
+  # Not in the loop above: each module defines its own Line class, so the lines are built twice.
+  cart = "#{dir}/record_lists"
+  check(system(cli, "--roundtrip", "--rbs", "examples/record_lists.rbs", "--proofs", "examples/proofs/record_lists.lean",
+               "examples/record_lists.rb", cart), "record lists")
+  original = Module.new
+  original.module_eval(File.read("examples/record_lists.rb"), "examples/record_lists.rb")
+  old = original.const_get(:Cart)
+  Object.send(:remove_const, :Rules) if defined?(Rules)
+  load "#{cart}/out/rules.rb"
+  rows = [["", 0, 0, true], ["a", 5, 10, false], ["é", -3, 1, true], ["b", 0, 0, false], ["a", 2**70, 12, true], ["c", 7, -2, false]]
+  lists = [[], [rows[0]], [rows[1]], [rows[1], rows[2]], [rows[2], rows[3], rows[4]], rows, [rows[5], rows[1]]]
+  build = ->(mod, list) { list.map { |sku, price, quantity, taxable| mod::Line.new(sku: sku, price: price, quantity: quantity, taxable: taxable) } }
+  flat = ->(lines) { lines.map(&:to_h) }
+  matched = 0
+  lists.each do |list|
+    a = build.call(old, list)
+    b = build.call(Rules, list)
+    %i[subtotal taxable_total skus quantities bulk_count all_in_stock? any_free? none_negative? line_count empty_cart? has_lines?].each do |name|
+      check(old.public_send(name, a).eql?(Rules.public_send(name, b)), "#{name} #{list.inspect}")
+      matched += 1
+    end
+    [-5, 0, 10, 100].each do |percent|
+      check(flat.call(old.discounted(a, percent)) == flat.call(Rules.discounted(b, percent)), "discounted #{percent} #{list.inspect}")
+    end
+    check(flat.call(old.without_empty(a)) == flat.call(Rules.without_empty(b)), "without_empty #{list.inspect}")
+    lists.each do |other|
+      a2 = build.call(old, other)
+      b2 = build.call(Rules, other)
+      check(old.same_cart?(a, a2) == Rules.same_cart?(b, b2), "same_cart? #{list.inspect} #{other.inspect}")
+      check(old.changed?(a, a2) == Rules.changed?(b, b2), "changed? #{list.inspect} #{other.inspect}")
+    end
+  end
+  puts "record lists: #{matched} matched"
 end
 
 require_relative "comparison"
