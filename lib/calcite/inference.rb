@@ -198,7 +198,7 @@ class Calcite
     end
 
     def equal_types(node, a, b)
-      return constrain(node, [a, b], EQUATABLE.map { |t| [t, t] }) if @constraints
+      return constrain(node, [a, b], (EQUATABLE + record_types).map { |t| [t, t] }) if @constraints
       fail_at(node, "expected #{a}, got #{b}") unless a == b
     end
 
@@ -210,7 +210,7 @@ class Calcite
       operands = [receiver, *arg_types]
       result = case n.name
                when :==, :!=
-                 if [receiver, arg_types.first].any? { |t| NULLABLE.include?(t) || t == STRING_OPTION }
+                 if [receiver, arg_types.first].any? { |t| NULLABLE.include?(t) || t == STRING_OPTION || record_option?(t) }
                    want = option_for([receiver, arg_types.first])
                    coerce(n, ["", receiver], want)
                    coerce(n, ["", arg_types.first], want)
@@ -222,7 +222,7 @@ class Calcite
                  equal_types(n, receiver, arg_types.first)
                  receiver
                when :nil?
-                 fail_at(n, "expected an Integer?, String? or [Integer, Integer]? value. Supply a signature with --rbs FILE") unless receiver == OPTION || receiver == STRING_OPTION || pair_option?(receiver)
+                 fail_at(n, "expected a nullable value. Supply a signature with --rbs FILE") unless receiver == OPTION || receiver == STRING_OPTION || pair_option?(receiver) || record_option?(receiver)
                  BOOL
                when :include?
                  # Not a new row: an unknown receiver stays a String or integer array, so no signature changes.

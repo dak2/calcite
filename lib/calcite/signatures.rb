@@ -37,9 +37,11 @@ class Calcite
       TYPES.fetch(text) do
         # Not a nested array: only `Array[Record]` is a list of records.
         listed = text.start_with?("Array[") && text.end_with?("]")
-        name = record_name(listed ? text[6...-1] : text)
+        optional = !listed && text.end_with?("?")
+        name = record_name(listed ? text[6...-1] : text.chomp("?"))
         raise Error, "#{loc}: unsupported RBS type #{type}" unless name && @records.key?(record_type(name))
-        listed ? "List #{record_type(name)}" : record_type(name)
+        return "List #{record_type(name)}" if listed
+        optional ? "Option #{record_type(name)}" : record_type(name)
       end
     end
   end

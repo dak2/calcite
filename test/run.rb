@@ -976,6 +976,24 @@ Dir.mktmpdir do |dir|
       check(flat.call(old.discounted(a, percent)) == flat.call(Rules.discounted(b, percent)), "discounted #{percent} #{list.inspect}")
     end
     check(flat.call(old.without_empty(a)) == flat.call(Rules.without_empty(b)), "without_empty #{list.inspect}")
+    %i[cheapest priciest last_line alphabetical_first].each do |name|
+      check(old.public_send(name, a)&.to_h == Rules.public_send(name, b)&.to_h, "#{name} #{list.inspect}")
+      matched += 1
+    end
+    ["a", "", "é", "zz"].each do |sku|
+      check(old.find_sku(a, sku)&.to_h == Rules.find_sku(b, sku)&.to_h, "find_sku #{sku.inspect} #{list.inspect}")
+      check(old.restock(a, sku)&.to_h == Rules.restock(b, sku)&.to_h, "restock #{sku.inspect} #{list.inspect}")
+      check(old.price_of(a, sku) == Rules.price_of(b, sku), "price_of #{sku.inspect} #{list.inspect}")
+      check(old.missing?(a, sku) == Rules.missing?(b, sku), "missing? #{sku.inspect} #{list.inspect}")
+      matched += 4
+    end
+    check(old.first_sku(a) == Rules.first_sku(b), "first_sku #{list.inspect}")
+    opts_a = [nil, a.first]
+    opts_b = [nil, b.first]
+    opts_a.zip(opts_b).product(opts_a.zip(opts_b)).each do |(x, y), (x2, y2)|
+      check(old.same_line?(x, x2) == Rules.same_line?(y, y2), "same_line? #{list.inspect}")
+    end
+    opts_a.zip(opts_b).each { |x, y| check(old.no_line?(x) == Rules.no_line?(y), "no_line? #{list.inspect}") }
     lists.each do |other|
       a2 = build.call(old, other)
       b2 = build.call(Rules, other)

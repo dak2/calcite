@@ -129,7 +129,13 @@ class Calcite
     # Not Data#eql? or equal?: only `==`, which compares the fields.
     def record_equality(n, left, record, args, env)
       fail_at(n, "unsupported record operation #{n.name}") unless args.size == 1 && !n.block
-      same = "(decide (#{left} = #{expect(args.first, env, record_type(record.name))}))"
+      right = expression(args.first, env)
+      # Not a type error: nil or a record? beside a record is Option equality, the same both ways round.
+      if right.last == NIL || record_option?(right.last)
+        want = "Option #{record_type(record.name)}"
+        return ["(#{coerce(n, [left, record_type(record.name)], want)} #{n.name} #{coerce(n, right, want)})", BOOL]
+      end
+      same = "(decide (#{left} = #{coerce(args.first, right, record_type(record.name))}))"
       [n.name == :== ? same : "(!#{same})", BOOL]
     end
 
@@ -153,7 +159,26 @@ class Calcite
       given
     end
 
-    RECORD_BLOCKS = %i[sum map collect select filter find_all reject count all? any? none?].freeze
+    RECORD_BLOCKS = %i[sum map collect select filter find_all reject count all? any? none? find detect min_by max_by].freeze
+
+    # Not a list of options: only `Record?` is nullable, and the text must name a declared record.
+    def record_option_of(type)
+      return nil unless type.is_a?(String) && type.start_with?("Option ")
+      inner = type.delete_prefix("Option ")
+      @records.key?(inner) ? inner : nil
+    end
+
+    def record_option?(type) = !record_option_of(type).nil?
+
+    # Not in EQUATABLE: a record is declared by the program, so its types are known only per compile.
+    def record_types = @records.keys.flat_map { |name| [name, "Option #{name}", "List #{name}"] }
+
+    # Not Inhabited: a record has no default, so a narrowed read builds one from zero, empty and false fields.
+    # It is never read: the nil check has shown the value present.
+    def record_default(type)
+      parts = @records.fetch(type).fields.values.map { |field| { INT => "(0 : Int)", STRING => '""', BOOL => "false" }.fetch(field) }
+      "(#{type}.mk #{parts.join(" ")})"
+    end
 
     # Not a general list: only a list whose element is a declared record, so the text must name one.
     def record_list_element(type)
@@ -164,10 +189,9 @@ class Calcite
 
     def record_list?(type) = !record_list_element(type).nil?
 
-    # Not find, min_by or max_by: they return a record or nil, and a nullable record has no type yet.
     # Not a pair-style second parameter: a record is read by its fields, so the block takes one parameter.
     def record_block(n, list, type, env)
-      fail_at(n, "expected sum, map, select, reject, count, all?, any? or none? on an array of records") unless RECORD_BLOCKS.include?(n.name)
+      fail_at(n, "expected sum, map, select, reject, count, all?, any?, none?, find, detect, min_by or max_by on an array of records") unless RECORD_BLOCKS.include?(n.name)
       fail_at(n, "expected no arguments") unless (n.arguments&.arguments || []).empty?
       element = record_list_element(type)
       param = counted_param(n.block)
@@ -178,6 +202,10 @@ class Calcite
       scope = env.merge(param => element)
       fun = ->(code) { "(fun (#{local(param)} : #{element}) => #{code})" }
       return record_map(n, list, item, scope, fun, param) if %i[map collect].include?(n.name)
+      if %i[min_by max_by].include?(n.name)
+        key, key_type = extreme_key(item, scope, bind_names: [param])
+        return extreme_fold(n, list, element, fun.call(key), key_type)
+      end
       if n.name == :sum
         return ["(List.sum (#{list}.map #{fun.call(forgetting([param]) { expect(item, scope, INT) })}))", INT]
       end
@@ -185,6 +213,7 @@ class Calcite
       kept = "(#{list}.filter #{fun.call(n.name == :reject ? "(!#{test})" : test)})"
       case n.name
       when :count then ["(Int.ofNat (List.length #{kept}))", INT]
+      when :find, :detect then ["(#{list}.find? #{fun.call(test)})", "Option #{element}"]
       when :all? then ["(#{list}.all #{fun.call(test)})", BOOL]
       when :any? then ["(#{list}.any #{fun.call(test)})", BOOL]
       when :none? then ["(!(#{list}.any #{fun.call(test)}))", BOOL]
@@ -202,9 +231,11 @@ class Calcite
       ["(#{list}.map #{fun.call(code)})", mapped]
     end
 
-    # Not first, last or []: a record has no default value for a guarded read to fall back on.
+    # Not []: an index needs the guards of integer arrays, which a record list does not take yet.
     def record_list_call(n, left, type, args, env)
       case n.name
+      when :first, :last
+        return record_end(n, left, record_list_element(type)) if args.empty?
       when :size, :length then return ["(Int.ofNat (List.length #{left}))", INT] if args.empty?
       when :empty? then return ["(List.isEmpty #{left})", BOOL] if args.empty?
       when :any? then return ["(!(List.isEmpty #{left}))", BOOL] if args.empty?
@@ -215,6 +246,13 @@ class Calcite
         end
       end
       fail_at(n, "unsupported array of records operation #{n.name}")
+    end
+
+    # Not a guard error: Ruby's nil maps to none, as for integers. A proved-nonempty list reads the element itself.
+    def record_end(n, left, element)
+      first = n.name == :first
+      return ["(#{first ? "List.head?" : "List.getLast?"} #{left})", "Option #{element}"] unless proved_nonempty?(n.receiver)
+      ["(#{first ? "List.headD" : "List.getLastD"} #{left} #{record_default(element)})", element]
     end
 
     def record_structure(record)

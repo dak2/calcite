@@ -161,7 +161,7 @@ class Calcite
     fail_at(n, "empty or exceptional method") unless n.body.is_a?(Ast::StatementsNode)
     calls = self_calls(n.body, n.name)
     previous = [@current, @self_function, @facts, @result_want, @loop_held]
-    @result_want = pair_parts(result) || pair_option?(result) || result == STRING_OPTION || result == STRINGS || pair_list?(result) ? result : nil
+    @result_want = pair_parts(result) || pair_option?(result) || result == STRING_OPTION || record_option?(result) || result == STRINGS || pair_list?(result) ? result : nil
     @current = n.name
     # Not the caller's guards: the callee's locals are unrelated names.
     @facts = Set.new
@@ -532,7 +532,7 @@ class Calcite
   # Not a general union: an integer or a string meets nil, as Option Int or Option String.
   def join(n, a, b)
     types = [a.last, b.last]
-    if types.any? { |t| NULLABLE.include?(t) || pair_option?(t) || t == STRING_OPTION }
+    if types.any? { |t| NULLABLE.include?(t) || pair_option?(t) || t == STRING_OPTION || record_option?(t) }
       return [a.first, b.first, NIL] if a.last == NIL && b.last == NIL
       pair = types.find { |t| pair_parts(t) } || types.map { |t| pair_of_option(t) }.compact.first
       want = pair ? option_of(pair) : option_for(types)
@@ -547,6 +547,8 @@ class Calcite
   # Not OPTION for a string: nil beside a String is Option String, and any other mix fails in coerce.
   # Not a guess for an open type: only a String? result says an unresolved helper result beside nil is a string.
   def option_for(types)
+    record = types.map { |t| @records.key?(t) ? t : record_option_of(t) }.compact.first
+    return "Option #{record}" if record
     return STRING_OPTION if types.include?(STRING) || types.include?(STRING_OPTION)
     types.any?(Array) && @result_want == STRING_OPTION ? STRING_OPTION : OPTION
   end
@@ -557,6 +559,10 @@ class Calcite
     if pair_option?(want)
       return "(none : #{want})" if type == NIL
       return "(some #{code})" if type == pair_of_option(want)
+    end
+    if record_option?(want)
+      return "(none : #{want})" if type == NIL
+      return "(some #{code})" if type == record_option_of(want)
     end
     if want == STRING_OPTION
       return "(none : Option String)" if type == NIL
@@ -1068,8 +1074,9 @@ class Calcite
   # Not a loop test for nullable locals: it would turn their Option into an Int where main keeps the Option.
   def read_local(n, env, narrow: true)
     type = env.fetch(n.name) { fail_at(n, "unbound #{n.name}") }
-    return [local(n.name), type] unless narrow && (type == OPTION || type == STRING_OPTION || pair_option?(type)) && @facts.include?([:nonnull, n.name]) && !@loop_held&.include?([:nonnull, n.name])
+    return [local(n.name), type] unless narrow && (type == OPTION || type == STRING_OPTION || pair_option?(type) || record_option?(type)) && @facts.include?([:nonnull, n.name]) && !@loop_held&.include?([:nonnull, n.name])
     return ["(Option.getD #{local(n.name)} #{pair_default(pair_of_option(type))})", pair_of_option(type)] if pair_option?(type)
+    return ["(Option.getD #{local(n.name)} #{record_default(record_option_of(type))})", record_option_of(type)] if record_option?(type)
     return ["(Option.getD #{local(n.name)} \"\")", STRING] if type == STRING_OPTION
     ["(Option.getD #{local(n.name)} 0)", INT]
   end
@@ -1286,7 +1293,11 @@ class Calcite
   def extreme_fold(n, list, element, key, key_type = INT)
     cmp = n.name == :min_by ? "<" : ">"
     step = "(fun (m_best : (#{element}) × #{key_type}) (m_item : #{element}) => let m_next := m_key m_item; if (decide (m_next #{cmp} m_best.2)) then (m_item, m_next) else m_best)"
-    option = element == INT ? "Option Int" : option_of(element)
+    option = if element == INT
+               "Option Int"
+             else
+               (PAIR_INFO.key?(element) ? option_of(element) : "Option #{element}")
+             end
     none = "(none : #{option})"
     ["(let m_key := #{key}; match #{list} with | [] => #{none} | m_head :: m_rest => some (List.foldl #{step} (m_head, m_key m_head) m_rest).1)", option]
   end
@@ -1447,7 +1458,13 @@ class Calcite
     return record_new(n, args, env) if n.name == :new && n.receiver.is_a?(Ast::ConstantReadNode) && @record_decls.key?(n.receiver.name.to_s)
     # Not after the built-in checks: a field may be named zip or split.
     receiver_record = record_receiver(n.receiver, env)
-    return record_field(n, expression(n.receiver, env).first, receiver_record, args, env) if receiver_record
+    if receiver_record
+      # Not the guessed record: a conditional with nil in one branch is an Option, and a field is read only from a record.
+      left, built = expression(n.receiver, env)
+      record = built.is_a?(String) ? @records[built] : nil
+      fail_at(n, "unsupported #{built} operation #{n.name}") unless record
+      return record_field(n, left, record, args, env)
+    end
     if n.block && FOLDS.include?(n.name)
       fail_at(n, "expected one initial value and a block") unless n.receiver && n.block.is_a?(Ast::BlockNode) && args.one?
       return array_fold(n, args.first, env)
@@ -1637,7 +1654,7 @@ class Calcite
         when :negative? then return ["(decide (#{left} < 0))", BOOL]
         end
       end
-      return ["(Option.isNone #{left})", BOOL] if n.name == :nil? && (type == OPTION || type == STRING_OPTION || pair_option?(type))
+      return ["(Option.isNone #{left})", BOOL] if n.name == :nil? && (type == OPTION || type == STRING_OPTION || pair_option?(type) || record_option?(type))
       return ["(!#{left})", BOOL] if n.name == :! && type == BOOL
       return ["(-#{left})", INT] if n.name == :-@ && type == INT
     elsif args.size == 1
@@ -1649,7 +1666,7 @@ class Calcite
         fail_at(n, "unsupported Hash comparison") if type == TABLE
         right, right_type = expression(args.first, env, want: type == STRINGS ? STRINGS : nil)
         fail_at(n, "unsupported nullable pair comparison") if pair_option?(type) || pair_option?(right_type)
-        if NULLABLE.include?(type) || NULLABLE.include?(right_type) || [type, right_type].include?(STRING_OPTION)
+        if NULLABLE.include?(type) || NULLABLE.include?(right_type) || [type, right_type].include?(STRING_OPTION) || record_option?(type) || record_option?(right_type)
           want = option_for([type, right_type])
           return ["(#{coerce(n, [left, type], want)} #{op} #{coerce(n, [right, right_type], want)})", BOOL]
         end

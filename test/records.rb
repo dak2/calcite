@@ -147,13 +147,36 @@ list_ok = shop_list.call("us.select { |u| u.age > 1 }.map { |u| u.name }.size", 
 raise "list chain" unless Calcite.from_source(list_ok.first, rbs: list_ok.last).definitions.include?(".filter (fun (v_u : Rules.User)")
 nested = shop_list.call("x = 3\n    us.sum { |u| us.sum { |u| u.age } + u.age } + x", "(Array[User]) -> Integer")
 raise "nested blocks" unless Calcite.from_source(nested.first, rbs: nested.last).definitions.include?("v_u.«age»")
+finders = shop_list.call("u = us.min_by { |x| x.age }\n    u.nil? ? 0 : u.age", "(Array[User]) -> Integer")
+found = Calcite.from_source(finders.first, rbs: finders.last).definitions
+raise "narrowed finder" unless found.include?("Rules.User.mk \"\" (0 : Int)") && found.include?("m_best")
+qualified_option = shop_list.call("us.first", "(Array[::Shop::User]) -> ::Shop::User?")
+raise "qualified option" unless Calcite.from_source(qualified_option.first, rbs: qualified_option.last).definitions.include?("Option Rules.User")
+# Not one-sided: a record and a record? compare the same both ways round, and nil beside a record too.
+[["u == v", "(User, User?) -> bool", "(some v_u) == v_v"], ["v == u", "(User, User?) -> bool", "v_v == (some v_u)"],
+ ["u != v", "(User, User?) -> bool", "(some v_u) != v_v"], ["u == nil", "(User) -> bool", "(some v_u) == (none : Option Rules.User)"]].each do |body, signature, term|
+  args = signature.start_with?("(User, User?)") ? "u, v" : "u"
+  both = shop.sub("def self.age_of(u); u.age; end", "def self.age_of(#{args}); #{body}; end")
+  lean = Calcite.from_source(both, rbs: rbs.sub("def self.age_of: (User) -> Integer", "def self.age_of: #{signature}")).definitions
+  raise "#{body}: #{lean}" unless lean.include?(term)
+end
+# Not EQUATABLE alone: a helper without a signature makes inference guess, and a declared record is a valid guess.
+helper = shop.sub("def self.age_of(u); u.age; end", "def self.step(x); x + 1; end\n  def self.age_of(u, b); n = step(1); b ? u : User.new(name: \"a\", age: n); end")
+helper_rbs = rbs.sub("def self.age_of: (User) -> Integer", "def self.age_of: (User, bool) -> User?")
+raise "helper inference" unless Calcite.from_source(helper, rbs: helper_rbs).definitions.include?("Option Rules.User")
 qualified_list = Calcite.from_source(list_ok.first, rbs: list_ok.last.sub("(Array[User])", "(Array[::Shop::User])")).definitions
 raise "qualified list" unless qualified_list.include?("List Rules.User")
 {
   ["us.sum(5) { |u| u.age }", "(Array[User]) -> Integer"] => "unsupported block call",
-  ["us.find { |u| u.age > 1 }.nil? ? 0 : 1", "(Array[User]) -> Integer"] => "on an array of records",
-  ["us.min_by { |u| u.age }.nil? ? 0 : 1", "(Array[User]) -> Integer"] => "on an array of records",
-  ["us.first.age", "(Array[User]) -> Integer"] => "unsupported array of records operation first",
+  ["us.first.age", "(Array[User]) -> Integer"] => "unsupported Option Rules.User operation age",
+  ["us.find { |u| u.age > 1 }.age", "(Array[User]) -> Integer"] => "unsupported Option Rules.User operation age",
+  ["us.first ? 1 : 0", "(Array[User]) -> Integer"] => "expected Bool, got Option Rules.User",
+  ["us.first", "(Array[User]) -> User"] => "expected Rules.User, got Option Rules.User",
+  ["us.min_by { |u| u.age > 1 }", "(Array[User]) -> User?"] => "expected Int, got Bool",
+  ["us.first < us.last", "(Array[User]) -> bool"] => "unsupported Option Rules.User operation <",
+  ["u = us.first\n    return 0 if u.nil?\n    u = us.last\n    u.age", "(Array[User]) -> Integer"] => "unsupported Option Rules.User operation age",
+  ["0", "(Array[User??]) -> Integer"] => "Syntax error",
+  ["(us.empty? ? nil : us.first).age", "(Array[User]) -> Integer"] => "unsupported Option Rules.User operation age",
   ["us[0].age", "(Array[User]) -> Integer"] => "unsupported array of records operation []",
   ["us.sort.size", "(Array[User]) -> Integer"] => "unsupported array of records operation sort",
   ["us.sum { |u| u }", "(Array[User]) -> Integer"] => "expected Int, got Rules.User",
