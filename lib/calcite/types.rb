@@ -31,7 +31,14 @@ class Calcite
   STRING_PAIR_OPTION = "Option (#{STRING_PAIR})".freeze
   # Not in DOMAIN: inference never guesses a Hash. Only a signature says so, and it is only read, so Lean's iteration order never shows.
   HASH = "Std.HashMap #{INT} #{INT}".freeze
-  TYPES = { "Integer" => INT, "Hash[Integer, Integer]" => HASH, "bool" => BOOL, "String" => STRING, "Array[Integer]" => INTS,
+  # Not a Hash of any key and value: a key is an Integer or a String, whose Lean equality is Ruby's eql?, and so is a value.
+  STRING_HASH = "Std.HashMap #{STRING} #{INT}".freeze
+  NAME_HASH = "Std.HashMap #{STRING} #{STRING}".freeze
+  NUMBER_NAME_HASH = "Std.HashMap #{INT} #{STRING}".freeze
+  HASH_PARTS = { HASH => [INT, INT].freeze, STRING_HASH => [STRING, INT].freeze, NAME_HASH => [STRING, STRING].freeze,
+                 NUMBER_NAME_HASH => [INT, STRING].freeze }.freeze
+  TYPES = { "Integer" => INT, "Hash[Integer, Integer]" => HASH, "Hash[String, Integer]" => STRING_HASH, "Hash[String, String]" => NAME_HASH,
+            "Hash[Integer, String]" => NUMBER_NAME_HASH, "bool" => BOOL, "String" => STRING, "Array[Integer]" => INTS,
             "Integer?" => OPTION, "String?" => STRING_OPTION, "[Integer, Integer]" => PAIR, "Array[[Integer, Integer]]" => PAIRS,
             "[Integer, Integer]?" => PAIR_OPTION, "Array[String]" => STRINGS,
             "[String, Integer]" => STRING_INT_PAIR, "Array[[String, Integer]]" => STRING_INT_PAIRS,
@@ -62,6 +69,9 @@ class Calcite
     private
 
     def pair_parts(type) = PAIR_INFO[type]&.parts
+
+    # Not a prefix test: only the listed hashes are types, and the key and value come from the one table.
+    def hash_type?(type) = HASH_PARTS.key?(type)
 
     def option_of(pair) = PAIR_INFO.fetch(pair).option
 

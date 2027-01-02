@@ -19,8 +19,16 @@ raise "plain files need no import" if Calcite.from_source("def g(x); x + 1; end"
   [source.sub("h.fetch(k, 0)", "{1 => 2}"), rbs] => "expected Int, got a Hash",
   ["def g; {1 => 2}; end\ndef f(k); g.fetch(k, 0); end", "class Object\n  def f: (Integer) -> Integer\nend"] => "a returned Hash needs",
   [source.sub("h.fetch(k, 0)", "k"), rbs.sub("-> Integer", "-> Hash[Integer, Integer]")] => "expected Std.HashMap Int Int, got Int",
-  [source, rbs.sub("Hash[Integer, Integer]", "Hash[String, Integer]")] => "unsupported RBS type",
-  [source, rbs.sub("Hash[Integer, Integer]", "Hash[Integer, String]")] => "unsupported RBS type"
+  ["def f(h, g, k); (k > 0 ? h : g).fetch(\"a\", 0); end", "class Object\n  def f: (Hash[Integer, Integer], Hash[String, Integer], Integer) -> Integer\nend"] => "got Std.HashMap String Int",
+  [source.sub("h.fetch(k, 0)", "h[\"a\"] || 0"), rbs.sub("Hash[Integer, Integer]", "Hash[String, Integer]")] => "unsupported Hash operation []",
+  [source, rbs.sub("Hash[Integer, Integer]", "Hash[Symbol, Integer]")] => "unsupported RBS type",
+  [source, rbs.sub("Hash[Integer, Integer]", "Hash[Integer, Array[Integer]]")] => "unsupported RBS type",
+  [source, rbs.sub("Hash[Integer, Integer]", "Hash[Integer, Integer]?")] => "unsupported RBS type",
+  [source.sub("h.fetch(k, 0)", "h.fetch(k, 0)"), rbs.sub("Hash[Integer, Integer], Integer", "Hash[String, Integer], Integer")] => "expected String, got Int",
+  [source.sub("h.fetch(k, 0)", "h.fetch(\"a\", \"b\")"), rbs.sub("Hash[Integer, Integer]", "Hash[String, Integer]")] => "expected Int, got String",
+  [source.sub("h.fetch(k, 0)", "h.fetch(\"a\", 1).size"), rbs.sub("Hash[Integer, Integer]", "Hash[String, String]")] => "expected String, got Int",
+  ["def g(h); h.size; end\n#{source.sub("h.fetch(k, 0)", "g({1 => 2})")}", rbs.sub("end", "  def g: (Hash[String, Integer]) -> Integer\nend")] => "expected Std.HashMap String Int, got Table",
+  [source.sub("h.fetch(k, 0)", "h"), rbs.sub("-> Integer", "-> Hash[String, Integer]")] => "expected Std.HashMap String Int, got Std.HashMap Int Int"
 }.each do |(code, signatures), message|
   Calcite.from_source(code, rbs: signatures).definitions
   raise "accepted #{code}"
@@ -28,6 +36,8 @@ rescue Calcite::Error => e
   raise "#{e.message} lacks #{message}" unless e.message.include?(message)
 end
 
+strings = Calcite.from_source("def f(h, k); h.key?(k) ? 1 : 0; end", rbs: "class Object\n  def f: (Hash[String, String], String) -> Integer\nend").definitions
+raise strings unless strings.start_with?("import Std.Data.HashMap\n") && strings.include?("(v_h : Std.HashMap String String)")
 # Not rejected by inference: a Hash method beside unannotated ones, branches that join two Hashes, and an empty array later in the file.
 mixed = "def f(h, k); (k > 0 ? h : h).fetch(k, 0); end\ndef g(x); x + 1; end\ndef e; a = []; a.join(\",\"); end"
 text = Calcite.from_source(mixed, rbs: rbs).definitions

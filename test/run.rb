@@ -756,7 +756,7 @@ Dir.mktmpdir do |dir|
 
   log, status = Open3.capture2e(cli, "--roundtrip", bad, "#{dir}/plain")
   check(status.success? && log.include?("definitions only") && File.exist?("#{dir}/plain/out/rules.rb"), log)
-  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable nullable_strings tables pairs hashes].each do |fixture|
+  %w[pricing logic integers branches cases arrays blocks division strings helpers invoice recursion loops guarded_division guarded_arrays nullable nullable_strings tables pairs hashes string_hashes].each do |fixture|
     dest = "#{dir}/#{fixture}"
     src = "examples/#{fixture}.rb"
     proofs = fixture == "pricing" ? "Proofs.lean" : "examples/proofs/#{fixture}.lean"
@@ -907,6 +907,14 @@ Dir.mktmpdir do |dir|
               { rate_for: rates.product(keys), priced: rates.product(keys, ints), table_size: rates.product,
                 no_rates?: rates.product, local_rate: rates.product(keys),
                 base_rates: [[]], rates_for: bools.product, same_rates: rates.product, rate_of: keys.product, fixed_rate: keys.product }
+            when "string_hashes"
+              fees = [{}, { "US" => 5 }, { "US" => 5, "" => 2, "é" => -3 }, { "JP" => 2**70 }]
+              names = [{}, { "a" => "x" }, { "" => "empty", "é" => "accent" }]
+              tiers = [{}, { 1 => "gold" }, { 2 => "", -1 => "neg" }]
+              countries = ["US", "", "é", "JP", "us"]
+              { fee_for: fees.product(countries), shipping: fees.product(countries, ints), country_count: fees.product,
+                no_fees?: fees.product, label_for: names.product(["a", "", "é", "zz"]), known_label?: names.product(["a", "", "é", "zz"]),
+                tier_name: tiers.product([1, 2, -1, 0]), same_fees: fees.product, both_fees: fees.product(fees, countries) }
             when "logic"
               { magnitude: ints.product, active: ints.product(bools) }
             end
