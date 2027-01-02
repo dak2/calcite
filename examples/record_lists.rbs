@@ -21,4 +21,15 @@ module Cart
   def self.has_lines?: (Array[Line]) -> bool
   def self.same_cart?: (Array[Line], Array[Line]) -> bool
   def self.changed?: (Array[Line], Array[Line]) -> bool
+  def self.find_sku: (Array[Line], String) -> Line?
+  def self.price_of: (Array[Line], String) -> Integer
+  def self.cheapest: (Array[Line]) -> Line?
+  def self.priciest: (Array[Line]) -> Line?
+  def self.first_sku: (Array[Line]) -> String
+  def self.last_line: (Array[Line]) -> Line?
+  def self.alphabetical_first: (Array[Line]) -> Line?
+  def self.restock: (Array[Line], String) -> Line?
+  def self.missing?: (Array[Line], String) -> bool
+  def self.same_line?: (Line?, Line?) -> bool
+  def self.no_line?: (Line?) -> bool
 end
